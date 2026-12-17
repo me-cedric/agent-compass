@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 — 2026-12-17
+
+Asset changes since v1.3.0:
+
+- Changed: core/agents/reviewer.md, core/agents/worker.md, core/blocks/AGENTS.md, core/blocks/CLAUDE.md, core/files/.agents/hooks/compass.mjs, core/keys.json, skills/review/SKILL.md, skills/review/references/report.md
 
 - The guard blocks commands that drop uncommitted work: `git checkout --`, `git checkout .`, `git checkout -f`, `git checkout <tree> <path>`, `git switch -f` or `--discard-changes`, `git restore` without `--staged`, `git stash drop` and `git stash clear`. A unique prefix of a long option counts. It also blocks `publish` and `unpublish` with `npm`, `pnpm`, `yarn` or `bun`, also behind `sudo`, `env`, `npx` or `corepack`. `--dry-run`, `git restore --staged` and `git checkout -b` pass.
 - New opt-in Stop hook mode `check`. Set `COMPASS_STOP_CHECK` to a check command in the environment of an unattended run. After a turn that edited files, the hook runs it and sends a failure back with the output tail. After 3 failures in one session, the agent may stop and the user gets a message. The command never comes from the repository, because a hook runs outside the sandbox. The try count is in `~/.cache/compass/`. Run `ac sync` in a host to get the new hook entry.
