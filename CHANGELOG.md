@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The guard blocks commands that drop uncommitted work: `git checkout --`, `git checkout .`, `git checkout -f`, `git checkout <tree> <path>`, `git switch -f` or `--discard-changes`, `git restore` without `--staged`, `git stash drop` and `git stash clear`. A unique prefix of a long option counts. It also blocks `publish` and `unpublish` with `npm`, `pnpm`, `yarn` or `bun`, also behind `sudo`, `env`, `npx` or `corepack`. `--dry-run`, `git restore --staged` and `git checkout -b` pass.
+- New opt-in Stop hook mode `check`. Set `COMPASS_STOP_CHECK` to a check command in the environment of an unattended run. After a turn that edited files, the hook runs it and sends a failure back with the output tail. After 3 failures in one session, the agent may stop and the user gets a message. The command never comes from the repository, because a hook runs outside the sandbox. The try count is in `~/.cache/compass/`. Run `ac sync` in a host to get the new hook entry.
+- Permission rules: deny the reads of `~/.ssh/**` and `~/.aws/**`. Ask before `git checkout --`, `git checkout .`, `git stash drop`, `git stash clear`, `npm publish` and `pnpm publish`.
+- The compass block follows the 2026 Claude Code guidance on harnesses. Delegation is optional. Small models do lookups only, and edits and judgment stay on the main model. The reviewer runs once, at completion. Change the model only at a natural break, and raise the effort first. New rules: stop after 3 failed attempts, match the surrounding code, check a PR comment against the code, an agent approval never replaces a human review, and do not reach a blocked result another way. Safety lines say why.
+- The `reviewer` agent and the `review` skill tag findings, report at most five nits, report a repeated defect once, and review only the new commits in a second round. The `worker` agent stops after 3 failed attempts on one check.
+- `docs/guide/agents.md` says where the hooks do not reach: Claude Code Projects threads in the cloud, and the `/ship` and `/steward` watch, which does not start with a `PreToolUse` hook on Bash in the repository. It adds the rules for scheduled runs: a failed read is not "nothing new", resume from a bookmark, and post only once.
+
 ## 1.3.0 — 2026-11-21
 
 Asset changes since v1.2.0:

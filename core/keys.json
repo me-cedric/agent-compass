@@ -26,6 +26,11 @@
             "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.agents/hooks/compass.mjs\" gate",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR:-.}/.agents/hooks/compass.mjs\" check",
+            "timeout": 600
           }
         ]
       }
@@ -60,6 +65,8 @@
       "Read(**/.env.production)",
       "Read(**/.env.*.local)",
       "Read(**/.envrc)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)",
       "mcp__mcp-atlassian__*worklog*",
       "mcp__mcp-atlassian__*delete*",
       "mcp__github__*delete*",
@@ -155,6 +162,12 @@
       "Bash(git reset *--hard*)",
       "Bash(git clean *)",
       "Bash(git branch *-D *)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout .)",
+      "Bash(git stash drop*)",
+      "Bash(git stash clear*)",
+      "Bash(npm publish*)",
+      "Bash(pnpm publish*)",
       "Bash(rm -*r*)",
       "Bash(rm -*R*)",
       "Bash(rm *--recursive*)"
@@ -184,6 +197,11 @@
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/compass.mjs\" gate",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/.agents/hooks/compass.mjs\" check",
+            "timeout": 600
           }
         ]
       }

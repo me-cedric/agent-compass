@@ -129,7 +129,12 @@ test('guard blocks a destructive git or rm command and passes the safe forms', a
     'git reset --hard HEAD~1', 'git clean -fd', 'git -C sub clean -xdf', 'npm test && git reset --hard',
     'rm -rf /', 'rm -rf ~', 'rm -rf ~/', 'rm -rf .', 'rm -rf ./', 'rm -rf ..', 'rm -rf ../other', 'rm -rf /tmp/x', 'rm -fr "$HOME"', 'rm -r -f *', 'sudo rm -Rf /etc',
     'rm -rf ./*', '/bin/rm -rf ~', 'rm -vrf ~', '(git push --force)', 'echo $(git push -f)', 'echo `git push -f`', '/usr/bin/git push -f',
-    'rm -rf ~/src/git', 'rm -rf / git']
+    'rm -rf ~/src/git', 'rm -rf / git',
+    'git checkout -- .', 'git checkout .', 'git checkout main -- src/a.ts', 'git checkout -f main', 'git switch --discard-changes main', 'git switch -f main',
+    'git restore src/a.ts', 'git restore .', 'git restore --staged --worktree a.ts', 'git restore -SW a.ts', 'git stash drop', 'git stash clear',
+    'npm publish', 'pnpm publish --access public', 'yarn npm publish', 'NODE_ENV=prod bun publish',
+    'npm -w foo publish', 'pnpm --filter foo publish', 'npx npm publish', 'sudo npm publish', 'env CI=1 npm publish', 'npm unpublish pkg@1.0.0',
+    'git switch --discard main', 'git switch --for main', 'git checkout --forc main', 'git checkout HEAD src/a.ts', 'git checkout origin/main src/a.ts']
   for (const command of blocked) {
     const r = await bash(command)
     assert.equal(r.code, 2, command)
@@ -138,8 +143,43 @@ test('guard blocks a destructive git or rm command and passes the safe forms', a
   assert.equal((await tool('Bash', { command: ['bash', '-lc', 'git push --force'] })).code, 2)
   const safe = ['git push origin x', 'git push -u origin feature-fix', 'git reset --soft HEAD~1', 'git clean -n', 'git status',
     'rm file.txt', 'rm -rf node_modules', 'rm -rf ./dist build', 'rm -r coverage', 'echo "rm -rf is bad"', 'git log --grep=force',
-    'rm -rf build > /dev/null 2>&1', 'git rm -r --cached .', 'git commit -m "docs: explain rm -rf ../tmp usage"', 'rm -rf dist 2>/tmp/err']
+    'rm -rf build > /dev/null 2>&1', 'git rm -r --cached .', 'git commit -m "docs: explain rm -rf ../tmp usage"', 'rm -rf dist 2>/tmp/err',
+    'git checkout main', 'git checkout -b feature/x', 'git switch -c feature/x', 'git restore --staged a.ts', 'git restore -S .', 'git stash', 'git stash pop',
+    'git stash list', 'npm publish --dry-run', 'npm run publish', 'echo npm publish', 'npm test',
+    'git checkout -b feat origin/main', 'git checkout -qb feat origin/main', 'git checkout --track origin/x', 'git commit -m "chore: npm publish docs"', 'npm exec publish-tool']
   for (const command of safe) assert.equal((await bash(command)).code, 0, command)
+})
+
+test('check runs COMPASS_STOP_CHECK after an edit, sends the agent back on a failure, and lets it stop after 3 tries', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'ac-check-'))
+  const session = `s${process.pid}${Date.now()}`
+  const run = (cmd, lines = claudeTurn('Fixed.')) => runNode([HOOK, 'check'], {
+    input: JSON.stringify({ session_id: session, transcript_path: transcript(lines), cwd: root }),
+    env: { ...process.env, HOME: root, CLAUDE_PROJECT_DIR: root, COMPASS_STOP_CHECK: cmd },
+  })
+  const active = (cmd) => runNode([HOOK, 'check'], {
+    input: JSON.stringify({ session_id: session, transcript_path: transcript(claudeTurn('Fixed.')), cwd: root, stop_hook_active: true }),
+    env: { ...process.env, HOME: root, CLAUDE_PROJECT_DIR: root, COMPASS_STOP_CHECK: cmd },
+  })
+  assert.deepEqual(await runNode([HOOK, 'check'], { input: JSON.stringify({ transcript_path: transcript(claudeTurn('Fixed.')) }), env: { ...process.env, COMPASS_STOP_CHECK: '' } }),
+    { code: 0, stdout: '', stderr: '' })
+  assert.equal((await run('node -e "process.exit(1)"', claudeTurn('Answered.', 'Read'))).code, 0, 'a turn without an edit runs no check')
+  const fail = 'node -e "console.error(\'2 tests failed\'); process.exit(1)"'
+  assert.equal((await active(fail)).code, 0, 'a stop sent back by another hook runs no check again after a pass')
+  for (const n of [1, 2]) {
+    const r = await run(fail)
+    assert.equal(r.code, 2)
+    assert.match(r.stderr, new RegExp(`failed \\(try ${n} of 3\\)[\\s\\S]*2 tests failed`))
+    if (n === 1) break
+  }
+  assert.equal((await active(fail)).code, 2, 'a stop sent back after a failure runs the check again')
+  const last = await run(fail)
+  assert.equal(last.code, 0)
+  assert.match(JSON.parse(last.stdout).systemMessage, /still fails after 3 tries/)
+  assert.equal((await run(fail)).code, 2, 'the count starts again after a give-up')
+  assert.deepEqual(await run('node -e "process.exit(0)"'), { code: 0, stdout: '', stderr: '' })
+  assert.equal((await run('node -e "process.exit(0)"', claudeTurn('Answered.', 'Read'))).code, 0)
+  rmSync(root, { recursive: true, force: true })
 })
 
 test('a hook with bad input exits 0 and an unknown mode exits 1', async () => {

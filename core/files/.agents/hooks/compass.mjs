@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -65,7 +67,26 @@ const gitDanger = (w) => {
   if (sub === 'push') return args.some((a) => (a.startsWith('--force') && !LEASE.test(a)) || a.startsWith('+')) || shortFlag(args, 'f')
   if (sub === 'reset') return args.includes('--hard')
   if (sub === 'clean') return args.includes('--force') || shortFlag(args, 'f')
+  // These drop uncommitted work. `git restore --staged` only unstages, so it stays allowed. Git takes a unique prefix of a long option.
+  // shortcut: `git checkout <path>` with one word looks like a branch switch; only `--`, `.`, -f and a tree plus a path count.
+  const force = args.some((a) => /^--fo/.test(a)) || shortFlag(args, 'f')
+  if (sub === 'checkout') {
+    const branch = args.some((a) => a === '--orphan' || /^-[a-zA-Z]*[bB]/.test(a))
+    return force || args.includes('--') || args.includes('.') || (!branch && args.filter((a) => !a.startsWith('-')).length > 1)
+  }
+  if (sub === 'switch') return force || args.some((a) => /^--disc/.test(a))
+  if (sub === 'restore') return (!args.some((a) => /^--st/.test(a)) && !shortFlag(args, 'S')) || args.some((a) => /^--wo/.test(a)) || shortFlag(args, 'W')
+  if (sub === 'stash') return ['drop', 'clear'].includes(args[0])
   return false
+}
+// A published package version cannot come back. A dry run stays allowed. A wrapper (sudo, env, npx, corepack) may come first.
+const PKG = new Set(['npm', 'pnpm', 'yarn', 'bun'])
+const WRAP = new Set(['sudo', 'env', 'npx', 'pnpx', 'bunx', 'corepack'])
+const publish = (w) => {
+  let i = 0
+  while (WRAP.has(basename(w[i] ?? '')) || /^\w+=/.test(w[i] ?? '')) i++
+  if (!PKG.has(basename(w[i] ?? '')) || w.includes('--dry-run') || ['run', 'run-script', 'exec'].includes(w[i + 1])) return false
+  return w.slice(i + 1).some((a) => a === 'publish' || a === 'unpublish')
 }
 // A commit or push that skips the git hooks hides a failed check. `-n` is --no-verify for commit only.
 // shortcut: a word "-n" inside an unquoted-looking commit message also matches; parse the -m value when that bites.
@@ -105,7 +126,7 @@ const danger = (cmd, cwd) => {
   let ask = null
   for (const s of cmd.split(/&&|\|\||[;|&\n()`]/).map((x) => x.trim())) {
     const w = s.split(/\s+/).map((x) => x.replace(/^['"]|['"]$/g, '')).filter(Boolean)
-    if (gitDanger(w) || rmDanger(w, cwd, root)) return `compass: the command \`${s}\` is blocked because you cannot undo it. Ask the user to run it.`
+    if (gitDanger(w) || publish(w) || rmDanger(w, cwd, root)) return `compass: the command \`${s}\` is blocked because you cannot undo it. Ask the user to run it.`
     if (gitSkip(w)) return `compass: the command \`${s}\` is blocked because it skips the git hooks. Fix the hook failure, or ask the user to skip it.`
     if (gitMerge(w)) {
       return `compass: the command \`${s}\` is blocked because the project rebases instead of merging. Run \`git fetch origin && git rebase origin/<base>\`. ` +
@@ -178,6 +199,32 @@ const gate = (input) => {
     'and its result (passed, failed, or not run with the reason). Do not say "done" when a check did not run.'
 }
 
+// The opt-in stop check: COMPASS_STOP_CHECK names the user's check command, for example `npm run check`.
+// It comes from the environment, never from the repository, because a hook runs outside the sandbox.
+// A failure sends the agent back with the output tail. After 3 failures in one session the agent may stop, so a check
+// that can never pass does not hold a session. Each check runs only after a turn that edited files, or after a failure.
+// A stop that another hook sent back (stop_hook_active) after a passed check does not run it again.
+// The try count lives in the user's cache folder, keyed on the project and the session, not in a shared temp folder.
+const TRIES = 3
+const check = (input) => {
+  const cmd = process.env.COMPASS_STOP_CHECK
+  if (!cmd || typeof input.transcript_path !== 'string') return null
+  const root = process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === 'string' ? input.cwd : process.cwd())
+  const dir = join(homedir(), '.cache', 'compass')
+  const tries = join(dir, `check-${createHash('sha256').update(`${root}\0${input.session_id ?? input.transcript_path}`).digest('hex').slice(0, 24)}`)
+  const failed = Number(existsSync(tries) ? readFileSync(tries, 'utf8') : 0) || 0
+  if (!failed && (input.stop_hook_active || !lastTurn(input.transcript_path).edited)) return null
+  const r = spawnSync(cmd, { cwd: root, shell: true, encoding: 'utf8', input: '', timeout: 540_000, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 })
+  rmSync(tries, { force: true })
+  if (r.status === 0) return null
+  if (failed + 1 >= TRIES) return { stop: `compass stop check: \`${cmd}\` still fails after ${TRIES} tries. Report the failure to the user.` }
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  writeFileSync(tries, String(failed + 1), { flag: 'wx', mode: 0o600 })
+  const tail = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `\n${r.error.message}` : ''}`.split('\n').slice(-80).join('\n').slice(-8000)
+  return `compass stop check: \`${cmd}\` failed (try ${failed + 1} of ${TRIES}). Fix the cause, not the check or its tests. ` +
+    `If a check is wrong or you cannot reach something, stop and say what blocks you.\n${tail}`
+}
+
 // The hint of a failed tool call from .agents/hints.json, written by ac reflect lesson (ADR 0007, phase 13).
 // Claude and Copilot send a failure event with `error`. Codex sends PostToolUse for every call, so its output must show a failure.
 // The hint is a plain substring match on the first 20,000 characters. The output holds the hint, never the error text.
@@ -207,7 +254,7 @@ const read = () => { try { return JSON.parse(readFileSync(0, 'utf8') || '{}') } 
 // the project hook runs it: the project lock owns the hook key of that event, or the project settings file lists a compass hook
 // for it (the compass repository runs its own copy without a lock). A host that kept its own hooks still gets the .env guard.
 // The hint runs on PostToolUseFailure in Claude Code and on PostToolUse in Codex.
-const EVENTS = { start: 'SessionStart', guard: 'PreToolUse', gate: 'Stop', hint: process.env.CLAUDE_PROJECT_DIR ? 'PostToolUseFailure' : 'PostToolUse' }
+const EVENTS = { start: 'SessionStart', guard: 'PreToolUse', gate: 'Stop', check: 'Stop', hint: process.env.CLAUDE_PROJECT_DIR ? 'PostToolUseFailure' : 'PostToolUse' }
 const deferred = (mode) => {
   const real = (p) => { try { return realpathSync(p) } catch { return p } }
   const me = real(fileURLToPath(import.meta.url))
@@ -222,15 +269,15 @@ const deferred = (mode) => {
   return Array.isArray(groups) && groups.some((g) => g?.hooks?.some?.((h) => typeof h?.command === 'string' && runs.test(h.command)))
 }
 
-// Claude Code and Codex read plain stdout (start) and exit 2 with stderr (guard, gate). The Copilot cloud agent reads
+// Claude Code and Codex read plain stdout (start) and exit 2 with stderr (guard, gate, check). The Copilot cloud agent reads
 // JSON on stdout only: additionalContext for a session start, permissionDecision for a tool call, decision for a stop.
 // The generated .github/hooks/compass.json entries pass --copilot.
 // The hint adds context only, so it fails open: an error prints nothing. Claude and Codex read hookSpecificOutput.
 const mode = process.argv[2]
 const copilot = process.argv.includes('--copilot')
 const say = (text, json) => console.log(copilot ? JSON.stringify(json) : text)
-if (!['start', 'guard', 'gate', 'hint'].includes(mode)) {
-  console.error('usage: compass.mjs guard|gate|start|hint [--copilot]')
+if (!['start', 'guard', 'gate', 'check', 'hint'].includes(mode)) {
+  console.error('usage: compass.mjs guard|gate|check|start|hint [--copilot]')
   process.exitCode = 1
 } else if (!deferred(mode)) {
   if (mode === 'start') say(START, { additionalContext: START })
@@ -243,8 +290,10 @@ if (!['start', 'guard', 'gate', 'hint'].includes(mode)) {
   } else {
     const input = read()
     let reason = null
-    try { reason = input && (mode === 'guard' ? guard(input) : gate(input)) } catch { reason = null }
-    if (reason?.ask) {
+    try { reason = input && (mode === 'guard' ? guard(input) : mode === 'check' ? check(input) : gate(input)) } catch { reason = null }
+    if (reason?.stop) {
+      if (!copilot) console.log(JSON.stringify({ systemMessage: reason.stop }))
+    } else if (reason?.ask) {
       // Claude Code and Copilot show the user a permission prompt. Codex has no ask decision (its input has a turn_id):
       // the call passes, the contract makes the agent ask in chat first, and the Codex network approval covers the push.
       if (copilot) console.log(JSON.stringify({ permissionDecision: 'ask', permissionDecisionReason: reason.ask }))

@@ -64,7 +64,7 @@ Risks:
 Next step:     up to 3 items
 ```
 
-Three hooks enforce the basics. Their code is `.agents/hooks/compass.mjs`.
+The hooks enforce the basics. Their code is `.agents/hooks/compass.mjs`.
 
 - `guard` runs before a tool call. Claude runs it for Read, Grep, Glob, Bash and the edit tools. Codex runs it for Bash, `apply_patch` and MCP tools. It blocks:
   - a read of a `.env` file that is not a template;
@@ -72,6 +72,8 @@ Three hooks enforce the basics. Their code is `.agents/hooks/compass.mjs`.
   - an edit of a lock file (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `Podfile.lock`, `Package.resolved` and others). Run the package manager. For `.agents/compass.lock.json`, run `ac sync`;
   - an MCP tool with `worklog` or `delete` in its name. Codex has no permission rules, so this rule copies the Claude deny rules;
   - `git push --force`, `git push -f`, a `+` refspec, `git reset --hard`, `git clean -f`, and a recursive `rm` on `/`, `~`, `.`, `..`, `*` or a path outside the project. Ask the user to run the command;
+  - a command that drops uncommitted work: `git checkout --`, `git checkout .`, `git checkout -f`, `git checkout <tree> <path>`, `git switch -f` or `--discard-changes`, `git restore` without `--staged` (or with `--worktree`), `git stash drop` and `git stash clear`. A unique prefix of a long option counts. `git restore --staged` and `git checkout -b <new> <start>` pass;
+  - `publish` or `unpublish` with `npm`, `pnpm`, `yarn` or `bun`, also behind `sudo`, `env`, `npx` or `corepack`. A published version cannot come back. `--dry-run`, `npm run` and `npm exec` pass;
   - `git commit --no-verify`, `git commit -n` and `git push --no-verify`: they skip the git hooks. Fix the hook failure, or ask the user to skip it;
   - `git merge` and `git pull` without `--rebase`: every project rebases. `git merge --abort`, `--continue`, `--quit` and `--ff-only` pass;
   - an edit under `.git/`, `secrets/` or `credentials/`.
@@ -79,6 +81,11 @@ Three hooks enforce the basics. Their code is `.agents/hooks/compass.mjs`.
   The Claude guard entry has `"onFailure": "block"`: from Claude Code 2.1.295, the tool call stops when the script cannot start or times out. An older CLI drops the key and lets the call go on.
   `gh api` with `-f` or `-F` asks, so a read-only GraphQL query (`gh api graphql -f query=...`) asks too: run it yourself, or use `gh` subcommands for reads.
 - `gate` (at Stop) asks once for the summary after a turn that edited files and ended with no result word.
+- `check` (at Stop) is opt-in. Set `COMPASS_STOP_CHECK` to a check command, for example `npm run check`, in the environment of an unattended run (a cloud environment, a CI job, your shell).
+  After a turn that edited files, or after an earlier failure, the hook runs the command. On a failure it sends the agent back with the last 80 lines of output.
+  After 3 failures in one session it lets the agent stop. Claude Code and Codex show the user a message. The try count is in `~/.cache/compass/`.
+  A host gets the `check` entry with `ac sync`. Before that, the hook does not run.
+  The command comes from the environment, never from the repository: a hook runs outside the sandbox. Keep the command fast. The hook timeout is 600 seconds. Slow checks belong in CI.
 - `start` (at SessionStart) prints a short reminder of the style contract.
 - `hint` (at PostToolUseFailure in Claude Code, PostToolUse in Codex, `PostToolUseFailure` for Copilot) adds the fix of the first entry of `.agents/hints.json` whose `match` text is in the error of a failed call.
   The project owns and commits the file. `ac reflect lesson` writes an entry from a lesson with a `hint`. The hook prints the hint, never the error text. Without the file it prints nothing. It fails open: it only adds context.
@@ -106,21 +113,26 @@ The main model plans, reviews and verifies. Push the bulk down to cheaper execut
 
 Rules:
 
-- Read, explain and triage tasks use a cheap or mid tier. Feature work plans on top and implements on mid. Architecture, security and high-risk work stays on top.
+- Delegate when it pays: a broad search, verbose logs, or a split into file groups that do not overlap. Delegation is never mandatory. A forced hand-off repeats the lookups and costs more.
+- Put a small model only on work where a mistake is cheap to see: search, logs, test runs. Keep code edits and judgment calls on the main model.
+  A `worker` (mid tier) takes a well-scoped change. A migration, a performance change, architecture, security and high-risk work stay on the main model, even with a clear spec.
+- When the result is weak, first check that the agent can verify its work, then raise the effort one level, then move up one model at a lower effort.
 - Pass the model on every call. An omitted value inherits, and the tier that ran is not the tier you assumed. In Claude, pass `model` in each Agent call.
   In a workflow script, pass the model and the effort on each call. A cheaper tier for one stage is the user's decision.
-- Use two parallel workers at most, on files that do not overlap. One writer owns each file.
+- Use two parallel workers at most, on files that do not overlap, when they share one checkout. One writer owns each file. Workers in their own sandbox or cloud session can scale further.
+- Review once, at completion, in a fresh context. A review after each step costs more and finds no more.
 - A subagent report is a claim. Run the gates again yourself. Check the claim that the work rests on against the code. Verify each stated blocker.
   When two reports disagree, verify against the source. Do not pick the one that sounds sure. Read each file that you will commit.
 - Never delegate what a finding means, whether a spec conflict is resolved, or what gets committed.
 - Before a batch of items, list the open pull requests: a finding that is true of the base branch can be false of an open branch. One migration owner per batch; a second migration from another branch collides on the journal.
 - Before you read a wave of edits, run two mechanical checks: the words of each changed line before are a subset of the words after (no silent drop), and every touched Markdown table keeps its column count.
-- For work on more than one file, run the `deliver` workflow in Claude: plan, split, workers, review, at most 2 fix rounds.
+- For work that splits into file groups that do not overlap, the `deliver` workflow in Claude can plan, split, run workers and review, with at most 2 fix rounds. It is an option, not a fixed process.
 
 ## Token economy
 
 - The always-on context of compass stays at 2,000 tokens or fewer. The `SessionStart` output stays at 1,000 characters or fewer. `ac doctor --tokens` checks both.
-- Keep the model and the effort fixed during a task. A change empties the prompt cache. Avoid the last 20% of the context window for a large multi-file refactor.
+- Change the model only at a natural break, after `/compact` or in a new session with a short plan. The prompt cache belongs to the model. An effort change and a re-run of a failure at a higher effort are fine.
+  Avoid the last 20% of the context window for a large multi-file refactor.
 - Read the part of a file that you need. Delegate a broad search and keep the conclusion. Ask a command for the summary it can print.
   Reuse a result that you have. Run one precise command, not three exploratory ones.
 - `ac usage` shows tokens, cost, cache hit rate and sub-agent share. See [ui.md](ui.md#ac-usage).
@@ -158,13 +170,15 @@ A blocked tool is not an error. Read the refusal and name the setting that would
 - Deny:
   - the `.env` reads: `.env`, `.env.local`, `.env.development`, `.env.production`, `.env.*.local` and `.envrc`. The list names each file, because `Read(**/.env.*)` also blocks `.env.example`;
   - each Atlassian tool with `worklog` or `delete` in its name, and each GitHub delete tool (`mcp__github__` and `mcp__plugin_github_github__`);
-  - `gh issue delete`, `gh repo delete`, `glab issue delete`, `glab repo delete`, `jira issue delete`, `jira issue worklog` and an `acli` worklog command.
+  - `gh issue delete`, `gh repo delete`, `glab issue delete`, `glab repo delete`, `jira issue delete`, `jira issue worklog` and an `acli` worklog command;
+  - the reads of `~/.ssh/**` and `~/.aws/**`.
 - Ask:
   - Atlassian: the write verbs `create`, `update`, `_add_`, `_remove_`, `_edit_`, `_comment`, `_transition_`, `_assign_`, `_move_`, `_link_to_` and `upload`. The rules use verbs, not nouns such as `sprint` or `watcher`, so a read tool (`jira_get_sprint_issues`) runs with no prompt;
   - GitHub, for both prefixes: `create_`, `add_`, `update_`, `*_write`, `merge_`, `push_`, `run_`, `rerun_`, `assign_`, `request_` and `submit_`. `get_` and `list_` tools run with no prompt;
   - `gh` and `glab` write commands: issue and PR or MR create, comment or note, close, edit or update, merge, review or approve, `gh release create`, and `gh api` with `-X`, `--method`, `-f`, `-F`, `--field`, `--raw-field` or `--input`;
   - `jira issue` create, edit, assign, move, link, unlink, clone, comment and watch, `jira sprint add`, `jira epic` create, add and remove, and every `acli` command. `jira issue list` and `jira issue view` run with no prompt;
-  - destructive git and shell: `git push` with `--force`, `-f` or a `+` refspec, `git reset --hard`, `git clean`, `git branch -D` and a recursive `rm`. The guard hook blocks the worst cases first.
+  - destructive git and shell: `git push` with `--force`, `-f` or a `+` refspec, `git reset --hard`, `git clean`, `git branch -D`, `git checkout --`, `git checkout .`, `git stash drop`, `git stash clear`, `npm publish`, `pnpm publish` and a recursive `rm`. The guard hook blocks the worst cases first.
+  A Bash rule matches only the text of a command, so `sh -c '...'` or another spelling passes it. The guard and CI are the real stops.
 
 `attribution` is `{ "commit": "", "pr": "", "sessionUrl": false }`. It removes the Claude attribution lines from commits and PRs.
 Do not use the boolean form `false`: an older Claude Code then skips the whole settings file.
@@ -184,6 +198,15 @@ The progress file is `.agents/progress/<goal-slug>.md`. A new context resumes fr
 At the cap, report "partial" with the blocker. "Do not stop" means keep working inside this loop.
 It never overrides a hard stop: a commit, push, PR, deploy, publish, production write, production migration, data deletion or a printed secret.
 Before the first edit in a worktree or on a new branch, compare the branch with its base.
+
+### Where the hooks do not reach
+
+- A Claude Code Projects thread in the cloud does not load the deny rules or the hooks of the repository. It reads `AGENTS.md` and `CLAUDE.md`. CI and branch rules must catch the rest.
+- The `/ship` and `/steward` watch does not start when `.claude/settings.json` of the repository has a `PreToolUse` hook on Bash. The compass guard is that hook.
+  Keep the guard. Run the watch in a repository without compass, or switch the guard key off with `ac assets off 'key:.claude/settings.json#hooks.PreToolUse'` and `ac sync` for that repository, and accept the risk. The deny and ask rules stay.
+- The watch commits and pushes skip the git hooks. Put each required check in CI and in the branch rules.
+- In a scheduled or unattended run, a failed read is not "nothing new". Keep the bookmark of that source, go on with the others, and name each source that you could not read.
+  Resume from a stored bookmark, not from a fixed window such as "the last 24 hours". Before you post, check that the post does not exist yet. Count it as posted only after the response gives an ID.
 
 ## Memory
 
