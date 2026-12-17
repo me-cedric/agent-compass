@@ -333,6 +333,29 @@ test('the user copy steps back when the project settings list a compass hook for
   assert.equal((await runNode([user, 'gate'], { input: edited, ...claude })).code, 2, 'Stop is not listed, so the user copy runs it')
 })
 
+test('ship pack: the user copy guards Bash when the project matcher leaves it out, and the watch git form passes', async () => {
+  const host = join(dir, 'ship')
+  const user = join(dir, 'user4/hooks/compass.mjs')
+  for (const f of [user, join(host, '.claude/x'), join(host, '.agents/x')]) mkdirSync(dirname(f), { recursive: true })
+  copyFileSync(HOOK, user)
+  const group = { matcher: 'Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR:-.}/.agents/hooks/compass.mjs" guard' }] }
+  writeFileSync(join(host, '.claude/settings.json'), JSON.stringify({ hooks: { PreToolUse: [group] } }))
+  writeFileSync(join(host, '.agents/compass.lock.json'), JSON.stringify({ keys: { '.claude/settings.json': { 'hooks.PreToolUse': 'x' } } }))
+  const { CLAUDE_PROJECT_DIR: _, ...bare } = process.env
+  const env = { env: { ...bare, CLAUDE_PROJECT_DIR: host } }
+  const run = (tool_name, tool_input) => runNode([user, 'guard'], { input: JSON.stringify({ tool_name, tool_input }), ...env })
+  assert.equal((await run('Read', { file_path: '/repo/.env' })).code, 0, 'the project guard runs Read, so the user copy steps back')
+  assert.equal((await run('Bash', { command: 'git push --force' })).code, 2, 'the project guard leaves Bash out, so the user copy runs it')
+  const watch = ['git -c core.hooksPath=/dev/null push origin feat', 'git -c core.hooksPath=/dev/null merge origin/main', 'git -c core.hooksPath=//./NUL commit -m fix']
+  for (const command of watch) assert.equal((await run('Bash', { command })).code, 2, `without the pack: ${command}`)
+  writeFileSync(join(host, '.agents/compass.json'), JSON.stringify({ version: 1, packs: ['ship'] }))
+  for (const command of watch) assert.equal((await run('Bash', { command })).code, 0, `with the pack: ${command}`)
+  for (const command of ['git -c core.hooksPath=/dev/null push --force origin feat', 'git -c core.hooksPath=/tmp/x commit -m x', 'git commit --no-verify -m x', 'git merge origin/main']) {
+    assert.equal((await run('Bash', { command })).code, 2, `still blocked: ${command}`)
+  }
+  assert.equal((await run('Bash', { command: 'git -c core.hooksPath=/dev/null push --force-with-lease' })).code, 2, 'a lease push gets no watch pass')
+})
+
 test('guard blocks a commit or push that skips the git hooks, and passes the other -n forms', async () => {
   for (const command of ['git commit --no-verify -m wip', 'git commit -n -m wip', 'git commit -anm wip', 'git -C app push --no-verify origin main',
     'git commit --no-verif -m wip', 'git -c core.hooksPath=/dev/null commit -m wip', 'git -c core.hookspath=x push origin main']) {

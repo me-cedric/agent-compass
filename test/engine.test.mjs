@@ -560,6 +560,19 @@ test('the compass-check CI files are managed and get the compass dir; an edited 
   assert.equal(read(old, '.github/workflows/compass-check.yml'), 'mine\n')
 })
 
+test('the ship pack drops Bash from the Claude guard matcher, keeps it for Copilot, and seeds the review files', async () => {
+  const host = makeHost({ '.agents/compass.json': JSON.stringify({ version: 1, packs: ['ship'], exclude: [] }) })
+  const r = await ac(REPO, host, 'sync')
+  assert.equal(r.code, 0, r.stderr)
+  const [guard] = JSON.parse(read(host, '.claude/settings.json')).hooks.PreToolUse
+  assert.equal(guard.matcher, 'Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit')
+  assert.match(JSON.parse(read(host, '.github/hooks/compass.json')).hooks.PreToolUse[0].matcher, /Bash|bash/)
+  for (const seed of ['REVIEW.md', '.github/CODEOWNERS', '.claude/skills/steward/SKILL.md']) assert.ok(existsSync(join(host, seed)), seed)
+  const plain = makeHost()
+  assert.equal((await ac(REPO, plain, 'init')).code, 0)
+  assert.match(JSON.parse(read(plain, '.claude/settings.json')).hooks.PreToolUse[0].matcher, /\|Bash\|/)
+})
+
 test('doctor: a host without git, the Codex hook trust, the user-level todo count, and a stale submodule', async () => {
   const compass = makeCompass()
   const host = makeHost()

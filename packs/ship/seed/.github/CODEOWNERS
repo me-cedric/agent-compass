@@ -1,0 +1,11 @@
+# The files that decide what passes, and the risky paths. A change to them needs a review from their owner.
+# This file blocks a merge only when a branch rule requires a code owner review.
+# Replace @your-org/your-team, remove the "# " in front of each rule, and add your risky paths (auth, billing, migrations).
+#
+# /.github/            @your-org/your-team
+# /.claude/            @your-org/your-team
+# /.agents/            @your-org/your-team
+# /AGENTS.md           @your-org/your-team
+# /CLAUDE.md           @your-org/your-team
+# /REVIEW.md           @your-org/your-team
+# /package.json        @your-org/your-team

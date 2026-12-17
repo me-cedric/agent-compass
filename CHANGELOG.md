@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New opt-in pack `ship`, for `/ship`, `/steward` and Claude Code Review. A watch does not start with a project `PreToolUse` hook on shell commands, so the pack takes Bash out of the matcher of the project guard. The `compass-user` plugin guard then covers Bash. The user copy of the guard no longer steps back for a tool that the project matcher leaves out. In a project with the pack, the guard lets the watch form `git -c core.hooksPath=/dev/null <fetch|merge|commit|push>` pass. A force push stays blocked. The pack seeds `REVIEW.md`, a commented `.github/CODEOWNERS` and `.claude/skills/steward/SKILL.md`.
+- `docs/guide/agents.md` has an "Unattended runs" section with the sandbox and auto mode user settings. It says how `ac check --frozen` in the `ci-github` pack catches a change that removes a compass hook or rule, also from a cloud thread that does not load the hooks.
+
 ## 1.4.0 — 2026-12-17
 
 Asset changes since v1.3.0:

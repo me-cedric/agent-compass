@@ -121,12 +121,23 @@ const rmDanger = (w, cwd, root) => {
     return rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)
   })
 }
+// The ship pack: the /ship and /steward watch writes its own fetch, merge, commit and push as
+// `git -c core.hooksPath=/dev/null <sub>` (`//./NUL` on Windows). Claude Code fences those turns and CI runs the checks,
+// so in a project with the pack that exact form passes the hook rule and the merge rule. A force push stays blocked.
+// shortcut: an agent can type the same form outside a watch; CI still runs every check. Use a watch signal when Claude Code gives one.
+const WATCH = /^core\.hookspath=(\/dev\/null|\/\/\.\/nul)$/i
+const watchGit = (w, root) => {
+  const i = w.findIndex((x) => basename(x) === 'git')
+  if (i < 0 || w[i + 1] !== '-c' || !WATCH.test(w[i + 2] ?? '') || !['fetch', 'merge', 'commit', 'push'].includes(w[i + 3])) return false
+  try { return JSON.parse(readFileSync(join(root, '.agents/compass.json'), 'utf8')).packs?.includes('ship') === true } catch { return false }
+}
 const danger = (cmd, cwd) => {
   const root = process.env.CLAUDE_PROJECT_DIR || cwd
   let ask = null
   for (const s of cmd.split(/&&|\|\||[;|&\n()`]/).map((x) => x.trim())) {
     const w = s.split(/\s+/).map((x) => x.replace(/^['"]|['"]$/g, '')).filter(Boolean)
     if (gitDanger(w) || publish(w) || rmDanger(w, cwd, root)) return `compass: the command \`${s}\` is blocked because you cannot undo it. Ask the user to run it.`
+    if (watchGit(w, root) && !gitLease(w)) continue
     if (gitSkip(w)) return `compass: the command \`${s}\` is blocked because it skips the git hooks. Fix the hook failure, or ask the user to skip it.`
     if (gitMerge(w)) {
       return `compass: the command \`${s}\` is blocked because the project rebases instead of merging. Run \`git fetch origin && git rebase origin/<base>\`. ` +
@@ -254,8 +265,9 @@ const read = () => { try { return JSON.parse(readFileSync(0, 'utf8') || '{}') } 
 // the project hook runs it: the project lock owns the hook key of that event, or the project settings file lists a compass hook
 // for it (the compass repository runs its own copy without a lock). A host that kept its own hooks still gets the .env guard.
 // The hint runs on PostToolUseFailure in Claude Code and on PostToolUse in Codex.
+// A project guard whose matcher leaves a tool out (the ship pack drops Bash) does not make the user copy step back for that tool.
 const EVENTS = { start: 'SessionStart', guard: 'PreToolUse', gate: 'Stop', check: 'Stop', hint: process.env.CLAUDE_PROJECT_DIR ? 'PostToolUseFailure' : 'PostToolUse' }
-const deferred = (mode) => {
+const deferred = (mode, tool) => {
   const real = (p) => { try { return realpathSync(p) } catch { return p } }
   const me = real(fileURLToPath(import.meta.url))
   const root = process.env.CLAUDE_PROJECT_DIR || process.cwd()
@@ -263,10 +275,14 @@ const deferred = (mode) => {
   if (existsSync(join(dirname(me), '..', 'compass.lock.json')) || !(rel.startsWith('..') || isAbsolute(rel))) return false
   const json = (p) => { try { return JSON.parse(readFileSync(join(root, p), 'utf8')) } catch { return null } }
   const file = process.env.CLAUDE_PROJECT_DIR ? '.claude/settings.json' : '.codex/hooks.json'
-  if (json('.agents/compass.lock.json')?.keys?.[file]?.[`hooks.${EVENTS[mode]}`]) return true
   const groups = json(file)?.hooks?.[EVENTS[mode]]
   const runs = new RegExp(`compass\\.mjs"? ${mode}( |$)`)
-  return Array.isArray(groups) && groups.some((g) => g?.hooks?.some?.((h) => typeof h?.command === 'string' && runs.test(h.command)))
+  const mine = Array.isArray(groups) ? groups.filter((g) => g?.hooks?.some?.((h) => typeof h?.command === 'string' && runs.test(h.command))) : []
+  if (mode === 'guard' && typeof tool === 'string' && mine.length) {
+    return mine.some((g) => { try { return !g.matcher || new RegExp(`^(?:${g.matcher})$`).test(tool) } catch { return true } })
+  }
+  if (json('.agents/compass.lock.json')?.keys?.[file]?.[`hooks.${EVENTS[mode]}`]) return true
+  return mine.length > 0
 }
 
 // Claude Code and Codex read plain stdout (start) and exit 2 with stderr (guard, gate, check). The Copilot cloud agent reads
@@ -279,16 +295,16 @@ const say = (text, json) => console.log(copilot ? JSON.stringify(json) : text)
 if (!['start', 'guard', 'gate', 'check', 'hint'].includes(mode)) {
   console.error('usage: compass.mjs guard|gate|check|start|hint [--copilot]')
   process.exitCode = 1
-} else if (!deferred(mode)) {
-  if (mode === 'start') say(START, { additionalContext: START })
+} else {
+  const input = mode === 'start' ? null : read()
+  if (deferred(mode, input?.tool_name)) { /* the project copy runs this event */ }
+  else if (mode === 'start') say(START, { additionalContext: START })
   else if (mode === 'hint') {
-    let input = null
     let text = null
-    try { input = read(); text = input && hint(input) } catch { text = null }
+    try { text = input && hint(input) } catch { text = null }
     const hookEventName = typeof input?.hook_event_name === 'string' ? input.hook_event_name : EVENTS.hint
     if (text) console.log(JSON.stringify(copilot ? { additionalContext: text } : { hookSpecificOutput: { hookEventName, additionalContext: text } }))
   } else {
-    const input = read()
     let reason = null
     try { reason = input && (mode === 'guard' ? guard(input) : mode === 'check' ? check(input) : gate(input)) } catch { reason = null }
     if (reason?.stop) {

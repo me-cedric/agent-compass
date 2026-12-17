@@ -185,6 +185,34 @@ Do not use the boolean form `false`: an older Claude Code then skips the whole s
 
 A server in the MCP catalog adds its own deny rules. The Figma server denies each tool that writes to Figma.
 
+### Unattended runs
+
+Hooks and permission rules see the command, not what it does when it runs. For a long run on your own machine, add the sandbox and the auto mode trust list to your user settings, `~/.claude/settings.json`. They are not read from the repository and do not go to a cloud session.
+
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": false,
+    "credentials": { "envVars": [{ "name": "GITHUB_TOKEN", "mode": "deny" }] }
+  },
+  "autoMode": {
+    "environment": ["$defaults", "Source control: the <org> organization on GitHub and every repository under it"],
+    "soft_deny": ["$defaults", "A deploy to production needs an explicit request"]
+  },
+  "permissions": { "deny": ["Read(~/.ssh/**)", "Read(~/.aws/**)"] }
+}
+```
+
+- Keep `"$defaults"` in each `autoMode` list, or your list replaces the built-in rules. `/auto-mode-setup` writes a first draft. `claude auto-mode critique` finds rules that are not clear.
+- Add one `credentials.envVars` entry for each token that your shell exports. Never put the test runner in `sandbox.excludedCommands`.
+- On Linux and WSL2, install `bubblewrap` and `socat` first. Native Windows has no sandbox.
+- With the sandbox on, git over SSH stops: use an HTTPS remote, or push yourself. Check with `touch ../hello.txt`: the command must fail.
+- Remove old allow rules (`/permissions`). A rule such as `Bash(git push *)` also matches `git push --force`, and the auto mode check does not see it.
+- Set `COMPASS_STOP_CHECK` for the run, so that the Stop hook runs your check (see `check` above).
+
 ## Long-running work
 
 The `harness-loop` skill runs a large goal as a loop with one check, a progress file and a turn cap. Before it starts, state:
@@ -202,8 +230,15 @@ Before the first edit in a worktree or on a new branch, compare the branch with 
 ### Where the hooks do not reach
 
 - A Claude Code Projects thread in the cloud does not load the deny rules or the hooks of the repository. It reads `AGENTS.md` and `CLAUDE.md`. CI and branch rules must catch the rest.
-- The `/ship` and `/steward` watch does not start when `.claude/settings.json` of the repository has a `PreToolUse` hook on Bash. The compass guard is that hook.
-  Keep the guard. Run the watch in a repository without compass, or switch the guard key off with `ac assets off 'key:.claude/settings.json#hooks.PreToolUse'` and `ac sync` for that repository, and accept the risk. The deny and ask rules stay.
+  The `ci-github` pack runs `ac check --frozen` on each pull request. It fails when a change removes or edits a compass hook, rule or block, and when the project needs `ac sync` after a compass update.
+  The `ship` pack seeds a `CODEOWNERS` file for the files that decide what passes.
+- The `/ship` and `/steward` watch does not start when `.claude/settings.json` of the repository has a `PreToolUse` hook on shell commands. The compass guard is that hook.
+  Turn on the `ship` pack (add `"ship"` to `packs` in `.agents/compass.json`, then `ac sync`). The pack has these effects:
+  - The project guard leaves Bash out of its matcher, so the watch can start. It still guards the read and edit tools.
+  - The guard in the `compass-user` plugin then guards Bash. Install the plugin for each person who runs the watch. Without it, only the deny and ask rules cover Bash.
+  - The guard lets the watch form `git -c core.hooksPath=/dev/null <fetch|merge|commit|push>` pass. Claude Code fences the watch turns. A force push stays blocked.
+  - It seeds `REVIEW.md`, `.github/CODEOWNERS` and `.claude/skills/steward/SKILL.md`. `/ship` does not commit these files: commit them yourself.
+  For `.claude/skills/verify/SKILL.md`, run the built-in `/verify` once. It writes the skill for your project.
 - The watch commits and pushes skip the git hooks. Put each required check in CI and in the branch rules.
 - In a scheduled or unattended run, a failed read is not "nothing new". Keep the bookmark of that source, go on with the others, and name each source that you could not read.
   Resume from a stored bookmark, not from a fixed window such as "the last 24 hours". Before you post, check that the post does not exist yet. Count it as posted only after the response gives an ID.

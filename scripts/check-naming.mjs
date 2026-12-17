@@ -53,6 +53,8 @@ const checkSkillFrontmatter = (full, txt) => {
   }
   if (!/^name:\s*\S+/m.test(fm[1])) skillHits.push(`${full.replace(ROOT + '/', '')}: missing frontmatter name`)
   if (!/^description:\s*(?:\S|[>|])/m.test(fm[1])) skillHits.push(`${full.replace(ROOT + '/', '')}: missing frontmatter description`)
+  // A pack seed is a host file that the host owns after the first sync. The compass metadata keys do not apply to it.
+  if (/^packs\/[^/]+\/seed\//.test(full.slice(ROOT.length + 1).replaceAll('\\', '/'))) return
   if (!/^risk_level:\s*(low|medium|high)\s*$/m.test(fm[1])) skillHits.push(`${full.replace(ROOT + '/', '')}: missing/invalid risk_level (low|medium|high)`)
   if (!/^writes_files:\s*(true|false)\s*$/m.test(fm[1])) skillHits.push(`${full.replace(ROOT + '/', '')}: missing/invalid writes_files (true|false)`)
   if (!/^requires_tools:\s*(\[[^\]]*\]|$)/m.test(fm[1])) skillHits.push(`${full.replace(ROOT + '/', '')}: missing requires_tools list`)
