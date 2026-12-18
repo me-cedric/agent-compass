@@ -33,7 +33,7 @@ export const PATH_DEFAULTS = {
 export const schemaDir = (paths, schema = SCHEMA) => `${paths.openspec}/schemas/${schema}/`
 
 // Konvoy writes its MCP server under these keys in the provider files.
-const KONVOY_KEYS = { '.mcp.json': ['mcpServers.konvoy'], '.codex/config.toml': ['mcp_servers.konvoy'], '.vscode/mcp.json': ['servers.konvoy'] }
+const KONVOY_KEYS = { '.mcp.json': ['mcpServers.konvoy'], '.codex/config.toml': ['mcp_servers.konvoy'], '.vscode/mcp.json': ['servers.konvoy'], '.gemini/settings.json': ['mcpServers.konvoy'] }
 
 const parse = (root, rel) => {
   try {

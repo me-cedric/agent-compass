@@ -87,22 +87,40 @@ The result is the same, because the two runs block or pass the same call. A bloc
 Copilot has no setting that removes a duplicate hook. `disableAllHooks` stops all hooks of a file or of all sources, so it does not help here.
 If no one uses the Copilot cloud agent, add `.github/hooks/compass.json` to `exclude`.
 
+### Gemini
+
+Gemini CLI and Gemini Code Assist agent mode in VS Code read `GEMINI.md`. Its compass block imports `@./AGENTS.md`, so the contract loads one time. Do not add `AGENTS.md` to `context.fileName`.
+Compass writes these keys in `.gemini/settings.json` from its hook keys in `.claude/settings.json`: `hooks.BeforeTool`, `hooks.AfterAgent`, `hooks.SessionStart` and `hooks.AfterTool`.
+
+- Each entry runs the hook with `--gemini`. The guard maps the Gemini tool names (`run_shell_command`, `read_file`, `write_file`, `replace` and others) and blocks MCP tools that delete or log work.
+- The gate reads the Gemini transcript. Exit code 2 in `AfterAgent` asks Gemini for a corrected answer.
+- Gemini has no ask decision in a hook. A command that Claude asks about, such as `git push --force-with-lease`, goes to the Gemini tool confirmation.
+- Gemini runs the project hooks, skills and MCP servers only in a trusted folder. `ac doctor` says so. A headless run (CI, a script) can set `GEMINI_CLI_TRUST_WORKSPACE=true` for that run only.
+- Gemini ignores `disable-model-invocation`. Compass adds each user-only skill to `skills.disabled`, so it is not in the listing, and writes `.gemini/commands/<skill>.toml`, which reads the skill file.
+- Gemini removes a secret-looking variable (`TOKEN`, `KEY`, `AUTH` and others) from an MCP header. Compass does not write such a server for Gemini, and `ac sync` warns. The `github` server is one.
+- `/memory show` shows the loaded context. `/skills list`, `/agents` and `/mcp` show what compass installed. A skill that only the user starts is a command, such as `/grill`.
+- An exclude of `.claude/settings.json#hooks.<event>` also removes that event from Gemini. `.gemini/settings.json#hooks.<event>` removes it from Gemini only.
+- To set a model for a role agent in Gemini, add `gemini-model` to its frontmatter. Without it the agent uses the session model.
+
 ## What compass writes
 
 | Path | Provider | Content |
 |---|---|---|
-| `AGENTS.md`, `CLAUDE.md` | all | The text between `<!-- compass:begin -->` and `<!-- compass:end -->`. |
+| `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` | all | The text between `<!-- compass:begin -->` and `<!-- compass:end -->`. |
 | `.agents/skills/<name>/`, `.claude/skills/<name>/` | all | The same skill bytes in both folders. |
 | `.claude/rules/stack-*.md`, `.agents/skills/stack-*/` | Claude, Copilot / Codex | Stack rules. Codex gets them as skills. |
-| `.claude/agents/*.md`, `.codex/agents/*.toml`, `.github/agents/*.agent.md` | Claude / Codex / Copilot | Role agents with model pins. |
+| `.claude/agents/*.md`, `.codex/agents/*.toml`, `.github/agents/*.agent.md`, `.gemini/agents/*.md` | Claude / Codex / Copilot / Gemini | Role agents with model pins. |
+| `.gemini/commands/<skill>.toml` | Gemini | `/<skill>` for each skill that only the user starts. |
+| `.agent/skills/<name>/` | Android Studio | The skills again, in an Android project only. |
 | `.claude/output-styles/compass.md`, `.claude/workflows/deliver.js` | Claude | Output style and the `deliver` workflow. |
-| `.agents/hooks/compass.mjs` | Claude, Codex, Copilot | The `guard`, `gate`, `start` and `hint` hooks. |
+| `.agents/hooks/compass.mjs` | all | The `guard`, `gate`, `check`, `start` and `hint` hooks. |
 | `.github/hooks/compass.json` | Copilot | The hook entries for Copilot. See [Copilot hooks](#copilot-hooks). |
 | Keys in `.claude/settings.json`, `.codex/config.toml`, `.codex/hooks.json` | Claude / Codex | Output style, hooks, permissions, `model_verbosity`. |
-| Keys in `.mcp.json`, `.codex/config.toml`, `.vscode/mcp.json` | Claude / Codex / Copilot | MCP servers. |
+| Keys in `.mcp.json`, `.codex/config.toml`, `.vscode/mcp.json`, `.gemini/settings.json` | Claude / Codex / Copilot / Gemini | MCP servers. |
+| Keys `hooks.*` in `.gemini/settings.json` | Gemini | The hook entries for Gemini. See [Gemini](#gemini). |
 | `.agents/compass.lock.json` | all | The state that `ac check` compares. |
 
-Seed files are the exception: pack files such as CI workflows, `renovate.json` and `.osv-scanner.toml`.
+Seed files are the exception: `.geminiignore` and pack files such as CI workflows, `renovate.json` and `.osv-scanner.toml`.
 The first sync writes them. After that the project owns them.
 
 Compass writes only the paths, keys and blocks in this table. The project and Konvoy own the rest.

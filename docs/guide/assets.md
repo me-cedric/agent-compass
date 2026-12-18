@@ -5,7 +5,7 @@ Change the choice in `.agents/compass.json`, with `ac assets` (see [ac assets](#
 
 | Kind | Source | On when |
 |---|---|---|
-| Skill | `skills/`, `packs/<name>/skills/` | Always. A skill with `metadata.stacks` needs a detected stack. |
+| Skill | `skills/`, `packs/<name>/skills/` | Always. A skill with `metadata.stacks` needs a detected stack, and one with `metadata.mcp` a selected MCP server. |
 | Stack rule | `rules/stack-*.md` | The project has a stack that the rule lists. |
 | Role agent | `core/agents/*.md` | Always. |
 | Pack | `packs/<name>/` | The project matches its signal, or `packs` lists it. |
@@ -106,7 +106,8 @@ The stack `*` means every project. A `suggest` signal (for example `github` or `
 | `sonarqube` | Issues, quality gates, metrics | `SONARQUBE_READ_ONLY=true` |
 | `dbhub` | Schema and read-only SQL | `readonly = true` in `.agents/mcp/dbhub.toml`. Use a read-only database role too. |
 | `figma` (Claude only) | Designs and variables | Deny rules block the tools that write to Figma |
-| `playwright`, `chrome-devtools` | A local browser. Stacks `react-web`, `angular-web`, `next-web`. | Not applicable. Chrome DevTools has its statistics off. |
+| `playwright` | A local browser. Stacks `react-web`, `angular-web`, `next-web`. | Not applicable |
+| `chrome-devtools` | Inspect, profile and debug Chrome. Suggested for the web stacks; add it to `mcp`. One browser server is enough for most work. | Not applicable. Its statistics are off. |
 | `storybook` | Components of a running Storybook | Not applicable |
 | `maestro`, `agent-device`, `xcodebuildmcp` | Mobile and Apple builds, on a device or simulator | Not applicable |
 | `process-compose` (Claude, Copilot) | State and logs of the local stack. Version 1.120.0 or later (GHSA-5gm3-9crp-6g3v). | Not applicable. Listens on port 3000. |
@@ -117,7 +118,8 @@ The stack `*` means every project. A `suggest` signal (for example `github` or `
 
 A secret is the text `${VAR}` and nothing else. Compass never writes a value.
 Claude expands `${VAR}` itself and Copilot reads `${env:VAR}`. Codex cannot expand it, so the Codex entry names the variable.
-Sync writes each server to `.mcp.json` (`mcpServers`), `.codex/config.toml` (`mcp_servers`) and `.vscode/mcp.json` (`servers`).
+Sync writes each server to `.mcp.json` (`mcpServers`), `.codex/config.toml` (`mcp_servers`), `.vscode/mcp.json` (`servers`) and `.gemini/settings.json` (`mcpServers`).
+Each server adds its tool definitions to every request in Codex, Copilot and Gemini. Claude Code loads them on demand. `ac doctor --tokens` lists the selected servers.
 A server can also add a file in `.agents/mcp/` and deny rules in `.claude/settings.json`.
 A server with `minVersion` gets a check in `ac doctor`: it warns when `<command> --version` prints an older version.
 A connected server is not an approved tool set. Keep a per-tool contract in the project (access, data sensitivity, approval mode, expected failure): a tool absent from the contract is not approved.
@@ -234,7 +236,7 @@ Exit 0 is success, 1 is an error, 2 is a usage error. The options are `--root <d
 | `<path>` | One file, seed file or rule, for example `.claude/rules/stack-react.md`. `AGENTS.md` removes the compass block in that file. |
 | `<dir>/` | Each file below that folder, for example the OpenSpec schema `docs/openspec/schemas/konvoy-delivery/`. |
 | `<file>#<key>` | One owned key, for example `.claude/settings.json#permissions.deny`. |
-| `agent:<name>` | A role agent, with its Claude, Codex and Copilot files. |
+| `agent:<name>` | A role agent, with its Claude, Codex, Copilot and Gemini files. |
 | `pack:<name>` | A pack, even a detected one. |
 | `mcp:<name>` | An MCP server. |
 | `plugin:<id>` | A Claude plugin, for example `plugin:typescript-lsp@claude-plugins-official`. |

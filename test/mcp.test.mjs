@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { PATH_DEFAULTS } from '../engine/config.mjs'
 import { STACK_IDS } from '../engine/detect.mjs'
 import { doctor } from '../engine/doctor.mjs'
-import { mcpPlan } from '../engine/mcp.mjs'
+import { mcpPlan, geminiRedacts } from '../engine/mcp.mjs'
 import { tomlRender } from '../engine/merge.mjs'
 import { buildPlan } from '../engine/plan.mjs'
 import { safeRel } from '../engine/util.mjs'
@@ -48,7 +48,7 @@ test('the catalog: every entry has a valid shape', () => {
     assert.ok(Array.isArray(e.stacks) && e.stacks.every((s) => s === '*' || STACK_IDS.includes(s)), `${name}: stacks`)
     assert.ok(e.suggest === undefined || (Array.isArray(e.suggest) && e.suggest.length > 0 && e.suggest.every((s) => typeof s === 'string')), `${name}: suggest`)
     assert.ok(Array.isArray(e.secrets) && e.secrets.every((s) => /^[A-Z][A-Z0-9_]*$/.test(s)), `${name}: secrets`)
-    assert.ok((e.providers || ['claude']).every((p) => ['claude', 'codex', 'copilot'].includes(p)), `${name}: providers`)
+    assert.ok((e.providers || ['claude']).every((p) => ['claude', 'codex', 'copilot', 'gemini'].includes(p)), `${name}: providers`)
     assert.ok(Boolean(e.command) !== Boolean(e.url), `${name}: one transport`)
     if (e.transport) assert.ok(e.transport === 'sse' && e.url, `${name}: transport`)
     if (e.deny) assert.ok((e.providers || ['claude']).includes('claude') && e.deny.every((d) => d.startsWith(`mcp__${name}__`)), `${name}: deny`)
@@ -124,10 +124,10 @@ const fakeCompass = (data = FAKE) => {
 const plan = (AC, config = {}, stacks = []) => mcpPlan({ AC, config: { exclude: [], mcp: [], ...config }, stacks })
 const keyOf = (p, file, key) => p.keys.get(file)?.get(key)
 
-test('rendering: Claude, Codex and Copilot entries for a stdio, an http and an sse server', () => {
+test('rendering: Claude, Codex, Copilot and Gemini entries for a stdio, an http and an sse server', () => {
   const p = plan(fakeCompass(), { mcp: ['stdio-one', 'http-one', 'sse-one'] })
   assert.deepEqual(p.errors, [])
-  assert.deepEqual(p.warnings, ['MCP server "sse-one" is a trial server'])
+  assert.deepEqual(p.warnings, ['MCP server "http-one" is not written for Gemini: Gemini removes a secret variable from a header value', 'MCP server "sse-one" is a trial server'])
   const claude = (n) => keyOf(p, '.mcp.json', `mcpServers.${n}`)
   assert.deepEqual(claude('stdio-one'), { command: 'npx', args: ['-y', 'pkg@1.0.0', '--read-only'], env: { API_URL: '${API_URL}', API_TOKEN: '${API_TOKEN}', MODE: 'ro' } })
   assert.deepEqual(claude('http-one'), { type: 'http', url: 'https://example.test/mcp', headers: { Authorization: 'Bearer ${HTTP_TOKEN}', 'X-Mode': 'ro', 'X-Org': '${ORG_ID}' } })
@@ -140,6 +140,11 @@ test('rendering: Claude, Codex and Copilot entries for a stdio, an http and an s
   assert.deepEqual(copilot('stdio-one'), { type: 'stdio', command: 'npx', args: ['-y', 'pkg@1.0.0', '--read-only'], env: { API_URL: '${env:API_URL}', API_TOKEN: '${env:API_TOKEN}', MODE: 'ro' } })
   assert.deepEqual(copilot('http-one').headers, { Authorization: 'Bearer ${env:HTTP_TOKEN}', 'X-Mode': 'ro', 'X-Org': '${env:ORG_ID}' })
   assert.deepEqual(copilot('sse-one'), { type: 'sse', url: 'http://localhost:3000/sse' })
+  const gemini = (n) => keyOf(p, '.gemini/settings.json', `mcpServers.${n}`)
+  assert.deepEqual(gemini('stdio-one'), claude('stdio-one'), 'Gemini expands "${VAR}" in env itself')
+  assert.equal(gemini('http-one'), undefined, 'Gemini redacts HTTP_TOKEN in a header, so the server would get "Bearer "')
+  assert.ok(!geminiRedacts({ headers: { 'X-Org': '${ORG_ID}', 'X-Mode': 'ro' } }) && geminiRedacts({ headers: { 'X-Api-Key': '${SVC_API_KEY}' } }))
+  assert.deepEqual(gemini('sse-one'), { url: 'http://localhost:3000/sse' })
 })
 
 test('rendering: the Codex TOML parses and never holds "${"', () => {
@@ -157,12 +162,13 @@ test('selection: the list, the recommendation by stack and the mcp:<name> exclus
   assert.deepEqual(plan(AC, { mcp: ['http-one'] }, ['react-web']).selected, ['http-one', 'sse-one'])
   assert.deepEqual(plan(AC, { mcp: ['http-one'], exclude: ['mcp:sse-one'] }, ['react-web']).selected, ['http-one'])
   const real = plan(REPO, {}, ['react-web', 'swift-ios'])
-  assert.deepEqual(real.selected, ['chrome-devtools', 'codebase-memory', 'playwright', 'xcodebuildmcp', 'agent-device'].sort())
+  assert.deepEqual(real.selected, ['codebase-memory', 'playwright', 'xcodebuildmcp', 'agent-device'].sort())
   assert.deepEqual(plan(REPO, {}, ['expo-mobile']).selected, ['agent-device', 'codebase-memory', 'maestro'])
   assert.deepEqual(plan(REPO, {}, ['nestjs-api']).selected, ['codebase-memory'])
   assert.deepEqual(plan(REPO, {}).selected, ['codebase-memory'], 'the code graph is on in every project')
   assert.deepEqual(plan(REPO, { exclude: ['mcp:codebase-memory'] }).selected, [])
   assert.ok(!plan(REPO, {}).selected.includes('context7'), 'context7 stays opt-in')
+  assert.ok(!real.selected.includes('chrome-devtools'), 'one browser server per web project: Chrome DevTools is a suggestion')
 })
 
 test('the catalog: projectmem is a trial server that no stack picks', () => {
@@ -306,6 +312,7 @@ test('sync: Konvoy MCP keys keep their bytes while two servers are written and r
     '.mcp.json': `{\n  "mcpServers": {\n${konvoyJson}\n  }\n}\n`,
     '.vscode/mcp.json': '{\n  "servers": {\n    "konvoy": { "type": "stdio", "command": "konvoy" }\n  }\n}\n',
     '.codex/config.toml': `model = "x"\n\n${konvoyToml}\n`,
+    '.gemini/settings.json': `{\n  "mcpServers": {\n${konvoyJson}\n  }\n}\n`,
   })
   const first = await run(ac, host, 'sync')
   assert.equal(first.code, 0, first.stdout + first.stderr)
@@ -320,6 +327,9 @@ test('sync: Konvoy MCP keys keep their bytes while two servers are written and r
   assert.deepEqual(Object.keys(parsed.mcp_servers).sort(), ['codebase-memory', 'context7', 'konvoy', 'playwright'])
   assert.deepEqual(parsed.mcp_servers.context7, { url: 'https://mcp.context7.com/mcp' })
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(host, '.vscode/mcp.json'), 'utf8')).servers).sort(), ['codebase-memory', 'context7', 'konvoy', 'playwright'])
+  const gemini = readFileSync(join(host, '.gemini/settings.json'), 'utf8')
+  assert.ok(gemini.includes(konvoyJson), 'the Konvoy Gemini bytes changed')
+  assert.equal(JSON.parse(gemini).mcpServers.context7.httpUrl, 'https://mcp.context7.com/mcp')
 
   assert.equal((await run(ac, host, 'sync')).json.changes.length, 0, 'a second sync changes nothing')
   put(host, { '.agents/compass.json': JSON.stringify({ version: 1, packs: [], exclude: [], mcp: ['context7'] }) })

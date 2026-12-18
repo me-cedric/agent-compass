@@ -1,5 +1,6 @@
 ---
 status: accepted
+superseded-in-part-by: 0008-gemini-provider.md
 date: 2026-10-16
 decision-makers: [Cédric Meyer]
 ---

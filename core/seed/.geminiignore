@@ -1,0 +1,13 @@
+# Gemini already skips the .gitignore paths. This file also hides secrets from @file includes, which no hook sees.
+# The project owns this file. Compass writes it once.
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+*.p12
+*.keystore
+*.jks
+secrets/
+credentials/

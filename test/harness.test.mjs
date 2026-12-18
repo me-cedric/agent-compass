@@ -136,7 +136,7 @@ test('doctor --tokens passes on a fresh host and fails over budget', async () =>
   const { tokens } = JSON.parse(ok.stdout)
   assert.ok(tokens.total > 0 && tokens.total <= 2000, `${tokens.total} tokens`)
   assert.ok(tokens.startChars > 0 && tokens.startChars <= 1000, `${tokens.startChars} chars`)
-  assert.deepEqual(tokens.items.map((i) => i.name), ['AGENTS.md block', 'CLAUDE.md block', 'skill listing', 'agent listing', 'output style', 'SessionStart hook output'])
+  assert.deepEqual(tokens.items.map((i) => i.name), ['AGENTS.md block', 'CLAUDE.md block', 'GEMINI.md block', 'skill listing', 'agent listing', 'output style', 'SessionStart hook output'])
 
   const fat = makeCompass()
   mkdirSync(join(fat, 'skills/huge'), { recursive: true })

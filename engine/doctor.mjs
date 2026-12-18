@@ -2,7 +2,7 @@
 // A "fail" check makes `ac doctor` exit 1. A "warn" check does not. `tokens` adds the context budget checks.
 // A child process (git, a language server, the code graph CLI) runs with a timeout. Its failure is a warning, never a fail.
 
-import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { konvoyOwns, loadConfig, loadKonvoy, resolvePaths } from './config.mjs'
 import { newerTag, submoduleMoved } from './git.mjs'
@@ -75,6 +75,28 @@ const hostChecks = ({ AC, root, version, gitOk }) => {
   return checks
 }
 
+// Gemini: the settings parse, each @ import of GEMINI.md resolves, and each command file has a prompt.
+const geminiChecks = (root) => {
+  const checks = []
+  const text = (rel) => { try { return readFileSync(join(root, rel), 'utf8') } catch { return null } }
+  const settings = text('.gemini/settings.json')
+  if (settings !== null) {
+    try { JSON.parse(settings) } catch (err) { checks.push({ name: 'gemini', status: 'fail', detail: `.gemini/settings.json is not valid JSON: ${err.message}` }) }
+  }
+  const imports = [...(text('GEMINI.md') ?? '').matchAll(/^@(\S+)\s*$/gm)].map((m) => m[1])
+  for (const rel of new Set(imports)) {
+    if (!existsSync(join(root, rel))) checks.push({ name: 'gemini', status: 'warn', detail: `GEMINI.md imports ${rel}, which does not exist` })
+  }
+  const contract = imports.filter((rel) => /^(\.\/)?AGENTS\.md$/.test(rel)).length
+  if (contract > 1) checks.push({ name: 'gemini', status: 'warn', detail: `GEMINI.md imports AGENTS.md ${contract} times; the compass block imports it, so remove the line outside the block` })
+  const dir = join(root, '.gemini/commands')
+  for (const f of existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.toml')) : []) {
+    if (!/^prompt\s*=/m.test(text(`.gemini/commands/${f}`) ?? '')) checks.push({ name: 'gemini', status: 'warn', detail: `.gemini/commands/${f} has no prompt` })
+  }
+  if (settings !== null && !checks.some((c) => c.status === 'fail')) checks.push({ name: 'gemini', status: 'ok', detail: 'Gemini CLI runs the project hooks and MCP servers only in a trusted folder: trust it once' })
+  return checks
+}
+
 // An exclude that a host array needed before the per-entry merge. It is advice only when the key is a planned array that the host holds as an array
 // and Konvoy does not own. Else the exclude is right, and the sync fails without it. A plan error shows in the sync check.
 const konvoyTakes = (kv, file, key) => konvoyOwns(kv, file) || (kv.keys[file] ?? []).some((k) => k === key || key.startsWith(`${k}.`) || k.startsWith(`${key}.`))
@@ -120,11 +142,13 @@ export const doctor = ({ AC, root, tokens = false }) => {
   const mcp = sync.ok ? mcpPlan({ AC, config: loadConfig(root, AC, { init: true }).config, stacks: sync.stacks }) : null
   checks.push(...excludeChecks({ AC, root }))
   if (mcp) checks.push(...commandChecks(mcp), ...lspChecks(mcp), ...graphChecks(mcp, root), ...versionChecks(mcp))
-  checks.push(...hostChecks({ AC, root, version: sync.version, gitOk: git.ok }))
+  checks.push(...hostChecks({ AC, root, version: sync.version, gitOk: git.ok }), ...geminiChecks(root))
   if (sync.ok) {
     checks.push({ name: 'sync', status: sync.drift ? 'warn' : 'ok', detail: sync.drift ? `${sync.changes.length} pending change(s); run "ac sync"` : 'up to date' })
   }
   const measured = tokens ? measureTokens({ AC, root }) : null
   if (measured) checks.push(...tokenChecks(measured))
+  // Not in the budget: an MCP server adds its tool definitions to each request of Codex, Copilot and Gemini. Claude Code loads them on demand.
+  if (measured && mcp?.selected.length) checks.push({ name: 'tokens', status: 'ok', detail: `MCP servers ${mcp.selected.join(', ')}: not in the budget; each adds its tool definitions in Codex, Copilot and Gemini. Add "mcp:<name>" to exclude to drop one` })
   return { ok: checks.every((c) => c.status !== 'fail'), checks, paths: sync.paths, changes: sync.changes, ...(measured && { tokens: measured }) }
 }

@@ -195,17 +195,18 @@
       "status": "adopt",
       "readOnly": "Not applicable. The server controls a local browser. The flags turn off usage statistics and CrUX lookups.",
       "secrets": [],
-      "stacks": [
-        "react-web",
-        "angular-web",
-        "next-web"
-      ],
+      "stacks": [],
       "command": "npx",
       "args": [
         "-y",
         "chrome-devtools-mcp@1.11.0",
         "--no-usage-statistics",
         "--no-performance-crux"
+      ],
+      "suggest": [
+        "react-web",
+        "angular-web",
+        "next-web"
       ]
     },
     "figma": {

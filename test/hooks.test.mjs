@@ -458,3 +458,67 @@ test('guard asks before git push --force-with-lease in Claude and Copilot, and l
   assert.equal(mixed.code, 2, 'a blocked segment wins over an ask')
   assert.equal((await bash('git push --force-if-includes origin x')).stdout, '', 'without a lease it is not a force push')
 })
+
+test('guard blocks tracker deletes and worklogs for every provider', async () => {
+  for (const command of ['gh issue delete 12 --yes', 'glab repo delete g/p', 'jira issue worklog add X-1 1h', 'acli jira workitem worklog add']) {
+    assert.equal((await bash(command)).code, 2, command)
+  }
+  for (const command of ['gh issue view 12', 'jira issue list']) assert.equal((await bash(command)).code, 0, command)
+})
+
+// Gemini CLI: BeforeTool, AfterAgent, SessionStart and AfterTool with --gemini. Gemini sets CLAUDE_PROJECT_DIR as an alias.
+const gem = (mode, input) => runNode([HOOK, mode, '--gemini'], { input: JSON.stringify(input), env: { ...process.env, CLAUDE_PROJECT_DIR: dir } })
+const geminiTurn = (text, tool = 'replace') => [
+  { sessionId: 's1', projectHash: 'h', startTime: '2026-12-18T00:00:00Z' },
+  { id: '1', type: 'user', content: [{ text: 'Fix the bug.' }] },
+  { id: '2', type: 'gemini', content: '', toolCalls: [{ id: 'c1', name: tool, args: {} }] },
+  { id: '3', type: 'gemini', content: text },
+]
+
+test('--gemini guard maps the Gemini tool names and exits 2 with the reason on stderr', async () => {
+  const blocked = [
+    { tool_name: 'read_file', tool_input: { file_path: '/repo/.env' } },
+    { tool_name: 'read_file', tool_input: { absolute_path: '/repo/.env.local' } },
+    { tool_name: 'read_many_files', tool_input: { paths: ['src/a.ts', '.env'] } },
+    { tool_name: 'grep_search', tool_input: { pattern: 'KEY', include: '.env*' } },
+    { tool_name: 'run_shell_command', tool_input: { command: 'git push --force origin main' } },
+    { tool_name: 'run_shell_command', tool_input: { command: 'gh issue delete 12 --yes' } },
+    { tool_name: 'write_file', tool_input: { file_path: 'package-lock.json', content: '{}' } },
+    { tool_name: 'replace', tool_input: { file_path: '.git/config', old_string: 'a', new_string: 'b' } },
+    { tool_name: 'mcp_mcp-atlassian_jira_delete_issue', tool_input: {} },
+  ]
+  for (const input of blocked) {
+    const r = await gem('guard', input)
+    assert.equal(r.code, 2, JSON.stringify(input))
+    assert.match(r.stderr, /^compass: /)
+  }
+  for (const input of [
+    { tool_name: 'read_file', tool_input: { file_path: 'src/env.ts' } },
+    { tool_name: 'read_many_files', tool_input: { paths: ['src/a.ts'] } },
+    { tool_name: 'run_shell_command', tool_input: { command: 'npm test' } },
+    { tool_name: 'mcp_github_get_issue', tool_input: {} },
+  ]) assert.equal((await gem('guard', input)).code, 0, JSON.stringify(input))
+  const lease = await gem('guard', { tool_name: 'run_shell_command', tool_input: { command: 'git push --force-with-lease' } })
+  assert.equal(lease.code, 0, 'Gemini has no ask decision; its own confirmation applies')
+  assert.equal(lease.stdout, '')
+})
+
+test('--gemini gate reads the Gemini transcript and prompt_response; start and hint print Gemini JSON', async () => {
+  const edited = { transcript_path: transcript(geminiTurn('I fixed it.')), prompt_response: 'I fixed it.' }
+  const gate = await gem('gate', edited)
+  assert.equal(gate.code, 2)
+  assert.match(gate.stderr, /completion gate/)
+  assert.equal((await gem('gate', { ...edited, prompt_response: 'npm test passed.' })).code, 0)
+  assert.equal((await gem('gate', { ...edited, stop_hook_active: true })).code, 0)
+  assert.equal((await gem('gate', { transcript_path: transcript(geminiTurn('Read it.', 'read_file')), prompt_response: 'Read it.' })).code, 0)
+  const start = JSON.parse((await gem('start', {})).stdout)
+  assert.equal(start.hookSpecificOutput.hookEventName, 'SessionStart')
+  assert.match(start.hookSpecificOutput.additionalContext, /^compass: the style contract is on/)
+  mkdirSync(join(dir, '.agents'), { recursive: true })
+  writeFileSync(join(dir, '.agents/hints.json'), JSON.stringify({ hints: [{ match: 'ECONNREFUSED', hint: 'Start the stack with ac dev.' }] }))
+  const fail = { hook_event_name: 'AfterTool', cwd: dir, tool_name: 'run_shell_command', tool_response: { llmContent: 'Output: ECONNREFUSED\nExit Code: 1' } }
+  const hint = JSON.parse((await gem('hint', fail)).stdout)
+  assert.deepEqual(hint.hookSpecificOutput, { hookEventName: 'AfterTool', additionalContext: 'compass hint: Start the stack with ac dev.' })
+  assert.equal((await gem('hint', { ...fail, tool_response: { llmContent: 'Output: ECONNREFUSED\nExit Code: 0' } })).stdout, '')
+  rmSync(join(dir, '.agents'), { recursive: true, force: true })
+})

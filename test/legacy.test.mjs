@@ -108,8 +108,8 @@ const EXPECTED = {
   'CLAUDE.md': ['edited', 'keep'],
   '.claude/skills/impact-analysis/SKILL.md': ['unedited', 'delete'],
   '.agents/skills/impact-analysis/SKILL.md': ['unedited', 'delete'],
-  '.claude/skills/project-memory/SKILL.md': ['edited-claimed', 'move'],
-  '.agents/skills/project-memory/SKILL.md': ['edited-claimed', 'move'],
+  '.claude/skills/project-memory/SKILL.md': ['edited', 'keep'],
+  '.agents/skills/project-memory/SKILL.md': ['edited', 'keep'],
   '.claude/skills/gen-docs/SKILL.md': ['edited', 'keep'],
   '.agents/skills/gen-docs/scripts/doc_generator.cjs': ['unedited', 'keep'],
   '.agents/skills/verify-change': ['symlink', 'keep'],
@@ -153,7 +153,8 @@ test('apply deletes the matching files, keeps every edited byte, and leaves no d
   assert.equal(r.ok, true)
   assert.equal(r.sync.ok, true)
 
-  for (const gone of ['.claude/agents/security.md', 'GEMINI.md', '.gemini/settings.example.json', '.mcp/gemini.example.json', `${VENDOR}/package.json`, `${VENDOR}/LICENSE`, `${VENDOR}/.vendor.json`, '.agent/agent-compass.lock', 'agent-compass.answers.json']) {
+  assert.match(readFileSync(join(root, 'GEMINI.md'), 'utf8'), /^<!-- compass:begin -->\n@\.\/AGENTS\.md$/m, 'the sync writes the 1.6 GEMINI.md block')
+  for (const gone of ['.claude/agents/security.md', '.gemini/settings.example.json', '.mcp/gemini.example.json', `${VENDOR}/package.json`, `${VENDOR}/LICENSE`, `${VENDOR}/.vendor.json`, '.agent/agent-compass.lock', 'agent-compass.answers.json']) {
     assert.ok(!existsSync(join(root, gone)), `${gone} stays`)
   }
   survives(root, edited)
@@ -162,7 +163,7 @@ test('apply deletes the matching files, keeps every edited byte, and leaves no d
   assert.match(readFileSync(join(root, 'CLAUDE.md'), 'utf8'), /^# demo — Claude Agent Guide[\s\S]*## Our rules/)
   for (const base of ['.claude/skills', '.agents/skills']) {
     assert.ok(existsSync(join(root, `${base}/gen-docs/scripts/doc_generator.cjs`)), 'a file of an edited skill dir stays')
-    assert.ok(existsSync(join(root, `migrated/${base}/project-memory/SKILL.md`)))
+    assert.ok(existsSync(join(root, `${base}/project-memory/SKILL.md`)), 'compass does not plan project-memory without projectmem, so the edited skill stays')
   }
   assert.ok(existsSync(join(root, 'migrated/.claude/agents/reviewer.md')))
   assert.ok(!readFileSync(join(root, '.claude/agents/reviewer.md')).equals(edited.get('.claude/agents/reviewer.md')), 'the sync writes the 1.0 agent file')

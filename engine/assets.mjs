@@ -85,7 +85,9 @@ const planned = (plan, rel, source) => plan.files.get(rel)?.content.toString('ut
 
 const asset = (kind, id, source, fields) => ({ kind, id, title: id, description: '', source, on: false, available: true, recommended: false, reason: '', ...fields })
 
-const fitOf = (text, stacks) => {
+const fitOf = (text, stacks, mcp = []) => {
+  const servers = list(frontmatter(text).data.mcp)
+  if (servers.length && !servers.some((m) => mcp.includes(m))) return { available: false, recommended: false, reason: `needs MCP server ${servers.join(' or ')}` }
   const want = list(frontmatter(text).data.stacks)
   const hit = want.filter((s) => stacks.includes(s))
   if (!want.length) return { available: true, recommended: true, reason: 'baseline' }
@@ -105,7 +107,7 @@ const layerAssets = ({ AC, plan, stacks, why }) => [['compass', AC], ['core', jo
   .flatMap(([source, dir]) => {
     const pack = packOf(source)
     const make = (kind, id, text, on, extra) => {
-      const fit = fitOf(text, stacks)
+      const fit = fitOf(text, stacks, plan.mcp)
       const tied = pack && fit.available ? { recommended: why.has(pack), reason: why.get(pack) ?? `pack ${pack} is opt-in` } : {}
       return asset(kind, id, source, { description: frontmatter(text).data.description ?? '', on, ...fit, ...tied, ...extra })
     }

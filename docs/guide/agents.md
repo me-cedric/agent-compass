@@ -1,7 +1,7 @@
 # Agents
 
 How an agent works, reports and delegates in a project that uses compass. The compass block in `AGENTS.md` holds the short form.
-Claude Code, Codex and GitHub Copilot all read `AGENTS.md`, the skills and the role agents. See [install.md](install.md#what-compass-writes) for the files.
+Claude Code, Codex, GitHub Copilot and Gemini all read `AGENTS.md`, the skills and the role agents. See [install.md](install.md#what-compass-writes) for the files.
 
 ## Style contract
 
@@ -70,14 +70,15 @@ The hooks enforce the basics. Their code is `.agents/hooks/compass.mjs`.
   - a read of a `.env` file that is not a template;
   - a read of a key or credential file: a file under `.ssh`, `*.pem`, `*.key`, `*.p12`, `*.keystore`, `id_rsa`, `.netrc`, `google-services.json`, `GoogleService-Info.plist`, or an `.npmrc` with a literal token. In a shell command, the guard checks only the words that name a file that exists;
   - an edit of a lock file (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `Podfile.lock`, `Package.resolved` and others). Run the package manager. For `.agents/compass.lock.json`, run `ac sync`;
-  - an MCP tool with `worklog` or `delete` in its name. Codex has no permission rules, so this rule copies the Claude deny rules;
+  - an MCP tool with `worklog` or `delete` in its name. Codex and Gemini have no project permission rules, so this rule copies the Claude deny rules;
+  - a tracker delete or worklog: `gh` or `glab` with `issue delete` or `repo delete`, `jira issue delete`, `jira issue worklog` and an `acli` worklog command;
   - `git push --force`, `git push -f`, a `+` refspec, `git reset --hard`, `git clean -f`, and a recursive `rm` on `/`, `~`, `.`, `..`, `*` or a path outside the project. Ask the user to run the command;
   - a command that drops uncommitted work: `git checkout --`, `git checkout .`, `git checkout -f`, `git checkout <tree> <path>`, `git switch -f` or `--discard-changes`, `git restore` without `--staged` (or with `--worktree`), `git stash drop` and `git stash clear`. A unique prefix of a long option counts. `git restore --staged` and `git checkout -b <new> <start>` pass;
   - `publish` or `unpublish` with `npm`, `pnpm`, `yarn` or `bun`, also behind `sudo`, `env`, `npx` or `corepack`. A published version cannot come back. `--dry-run`, `npm run` and `npm exec` pass;
   - `git commit --no-verify`, `git commit -n` and `git push --no-verify`: they skip the git hooks. Fix the hook failure, or ask the user to skip it;
   - `git merge` and `git pull` without `--rebase`: every project rebases. `git merge --abort`, `--continue`, `--quit` and `--ff-only` pass;
   - an edit under `.git/`, `secrets/` or `credentials/`.
-  The guard asks before `git push --force-with-lease`: Claude Code and Copilot show a permission prompt. Codex has no prompt for a hook, so the agent asks in chat first. A bare `--force`, `-f` or a `+` refspec stays blocked.
+  The guard asks before `git push --force-with-lease`: Claude Code and Copilot show a permission prompt. Codex has no prompt for a hook, so the agent asks in chat first. Gemini passes the call to its own tool confirmation. A bare `--force`, `-f` or a `+` refspec stays blocked.
   The Claude guard entry has `"onFailure": "block"`: from Claude Code 2.1.295, the tool call stops when the script cannot start or times out. An older CLI drops the key and lets the call go on.
   `gh api` with `-f` or `-F` asks, so a read-only GraphQL query (`gh api graphql -f query=...`) asks too: run it yourself, or use `gh` subcommands for reads.
 - `gate` (at Stop) asks once for the summary after a turn that edited files and ended with no result word.
@@ -87,7 +88,7 @@ The hooks enforce the basics. Their code is `.agents/hooks/compass.mjs`.
   A host gets the `check` entry with `ac sync`. Before that, the hook does not run.
   The command comes from the environment, never from the repository: a hook runs outside the sandbox. Keep the command fast. The hook timeout is 600 seconds. Slow checks belong in CI.
 - `start` (at SessionStart) prints a short reminder of the style contract.
-- `hint` (at PostToolUseFailure in Claude Code, PostToolUse in Codex, `PostToolUseFailure` for Copilot) adds the fix of the first entry of `.agents/hints.json` whose `match` text is in the error of a failed call.
+- `hint` (at PostToolUseFailure in Claude Code, PostToolUse in Codex, `PostToolUseFailure` for Copilot, `AfterTool` in Gemini) adds the fix of the first entry of `.agents/hints.json` whose `match` text is in the error of a failed call.
   The project owns and commits the file. `ac reflect lesson` writes an entry from a lesson with a `hint`. The hook prints the hint, never the error text. Without the file it prints nothing. It fails open: it only adds context.
   Caps: 50 hints, `match` 200 characters, `hint` 300 characters. `ac reflect` lists the hints whose lesson now has a `hurt` verdict.
 
@@ -104,6 +105,7 @@ The agent frontmatter sets the provider options:
 - Claude: `omitClaudeMd: true` on `scout`. A lookup does not need the project files, and the delegation prompt carries the contract.
 - Codex: `codex-sandbox` gives `sandbox_mode`: `read-only` for `scout` and `reviewer`, `workspace-write` for `worker`.
 - Copilot: `effort` gives `reasoning-effort`. `copilot-instructions: true` gives `include-custom-instructions: true` for `worker` and `reviewer`.
+- Gemini: `.gemini/agents/<name>.md` gets `name`, `description`, the Gemini names of `tools`, and `model` from `gemini-model`. Gemini rejects other keys. Without `gemini-model` the agent uses the session model. Call one with `@scout <task>`.
 
 The main model plans, reviews and verifies. Push the bulk down to cheaper executors when:
 
@@ -156,11 +158,11 @@ A background run still makes no commit, push, deploy, publish or PR without appr
 
 A headless agent cannot answer a prompt, so each CLI needs a mode. Three tiers exist. Default to Plan. Read an unknown value as Plan.
 
-| Tier | Claude Code | Codex | GitHub Copilot |
-|---|---|---|---|
-| Plan | `--permission-mode plan` | `--sandbox read-only` | `--deny-tool write --deny-tool shell` |
-| Auto | `--permission-mode acceptEdits` | `--sandbox workspace-write` | `--allow-all-tools` |
-| Bypass | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--allow-all` |
+| Tier | Claude Code | Codex | GitHub Copilot | Gemini CLI |
+|---|---|---|---|---|
+| Plan | `--permission-mode plan` | `--sandbox read-only` | `--deny-tool write --deny-tool shell` | `--approval-mode plan` |
+| Auto | `--permission-mode acceptEdits` | `--sandbox workspace-write` | `--allow-all-tools` | `--approval-mode auto_edit` |
+| Bypass | `--dangerously-skip-permissions` | `--dangerously-bypass-approvals-and-sandbox` | `--allow-all` | `--approval-mode yolo` |
 
 The flags change between CLI versions. Check them with `--help` before you rely on them. Bypass removes the guardrails of the CLI. It does not remove the rules of the contract.
 A blocked tool is not an error. Read the refusal and name the setting that would allow it.

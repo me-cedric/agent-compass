@@ -4,6 +4,7 @@ description: Route requests for terse, minimal or unambiguous output to the pinn
 risk_level: low
 writes_files: false
 requires_tools: [ac]
+disable-model-invocation: true
 ---
 
 # working-style-skills

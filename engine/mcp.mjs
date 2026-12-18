@@ -1,5 +1,5 @@
-// mcp.mjs — turn mcp/catalog.json and the project picks into owned keys for the Claude, Codex and Copilot MCP files.
-// A secret value is "${VAR}" ("Bearer ${VAR}" in an Authorization header). Claude expands "${VAR}" itself and Copilot
+// mcp.mjs — turn mcp/catalog.json and the project picks into owned keys for the Claude, Codex, Copilot and Gemini MCP files.
+// A secret value is "${VAR}" ("Bearer ${VAR}" in an Authorization header). Claude and Gemini expand "${VAR}" themselves and Copilot
 // reads "${env:VAR}". Codex cannot expand it, so a Codex entry names the variable (env_vars, bearer_token_env_var,
 // env_http_headers) and never holds "${".
 // `stacks` lists the stacks that add a server by themselves. `suggest` lists the signals (detectSignals) or "*" that make
@@ -16,7 +16,7 @@ export const CATALOG = 'mcp/catalog.json'
 const REF = /^\$\{([A-Z][A-Z0-9_]*)\}$/
 const PLUGIN = /^[a-z][a-z0-9-]*@[a-z][a-z0-9-]*$/
 const BEARER = /^Bearer \$\{([A-Z][A-Z0-9_]*)\}$/
-const PROVIDERS = ['claude', 'codex', 'copilot']
+const PROVIDERS = ['claude', 'codex', 'copilot', 'gemini']
 
 const empty = (v) => v === undefined || (Array.isArray(v) ? !v.length : isObj(v) && !Object.keys(v).length)
 const prune = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => !empty(v)))
@@ -30,6 +30,14 @@ const envRef = (rec) => rec && Object.fromEntries(Object.entries(rec).map(([k, v
 const copilot = (e) => prune(e.command
   ? { type: 'stdio', command: e.command, args: e.args, env: envRef(e.env) }
   : { type: transport(e), url: e.url, headers: envRef(e.headers) })
+
+// Gemini: stdio as Claude, streamable HTTP as httpUrl, SSE as url. Gemini expands a header with its env redaction on, which
+// removes a variable whose name looks secret (gemini-cli sanitizeEnvironment). Such a header would go out empty, so no entry.
+const REDACTED = /TOKEN|SECRET|PASSWORD|PASSWD|KEY|AUTH|CREDENTIAL|CREDS|PRIVATE|CERT/i
+export const geminiRedacts = (e) => Object.values(e.headers ?? {}).some((v) => [...v.matchAll(/\$\{(\w+)\}/g)].some((m) => REDACTED.test(m[1])))
+const gemini = (e) => !geminiRedacts(e) && prune(e.command
+  ? { command: e.command, args: e.args, env: e.env }
+  : { [transport(e) === 'sse' ? 'url' : 'httpUrl']: e.url, headers: e.headers })
 
 // Split a record into literal values and the variable names of its "${VAR}" values.
 const split = (rec = {}) => {
@@ -60,6 +68,7 @@ const TARGETS = [
   ['claude', '.mcp.json', 'mcpServers', claude],
   ['codex', '.codex/config.toml', 'mcp_servers', codex],
   ['copilot', '.vscode/mcp.json', 'servers', copilot],
+  ['gemini', '.gemini/settings.json', 'mcpServers', gemini],
 ]
 
 // The stacks of a server or plugin that fit the project. "*" fits every project.
@@ -128,6 +137,7 @@ export const mcpPlan = ({ AC, config, stacks }) => {
     const providers = e.providers || PROVIDERS
     if (e.command) (commands[e.command] ??= []).push(name)
     if (e.status === 'trial') warnings.push(`MCP server "${name}" is a trial server`)
+    if (providers.includes('gemini') && geminiRedacts(e)) warnings.push(`MCP server "${name}" is not written for Gemini: Gemini removes a secret variable from a header value`)
     for (const [provider, file, root, render] of TARGETS) {
       const value = providers.includes(provider) && render(e)
       if (value) keys.set(file, (keys.get(file) || new Map()).set(`${root}.${name}`, value))

@@ -2,8 +2,8 @@
 //
 // Every source layer has the same layout. A layer can hold any of these entries:
 //   skills/<name>/   one skill dir    → .claude/skills/<name>/ and .agents/skills/<name>/ (same bytes)
-//   agents/<name>.md one role agent   → .claude/agents/<name>.md, .codex/agents/<name>.toml and,
-//                                       with `copilot-model`, .github/agents/<name>.agent.md
+//   agents/<name>.md one role agent   → .claude/agents/<name>.md, .codex/agents/<name>.toml, .gemini/agents/<name>.md
+//                                       and, with `copilot-model`, .github/agents/<name>.agent.md
 //   rules/**/*.md    rule files       → .claude/rules/ (Copilot reads .claude/* too). A top-level
 //                                       rules/stack-<n>.md also installs as the Codex skill
 //                                       .agents/skills/stack-<n>/ (Codex has no path-scoped rules)
@@ -18,9 +18,12 @@
 // two prefixed forms: "agent:<name>" drops a role agent (all its provider files), "pack:<name>" drops a pack, even a detected one.
 // Docs layout: core/openspec/<schema>/ → {{OPENSPEC_DIR}}/schemas/<schema>/ when that dir exists and the Konvoy
 // ledger does not (Konvoy owns the schema otherwise). An empty {{DESIGNS_DIR}}/screens.json seeds into a designs dir.
-// MCP: mcp/catalog.json and compass.json "mcp" → keys in .mcp.json, .codex/config.toml, .vscode/mcp.json, plus
+// MCP: mcp/catalog.json and compass.json "mcp" → keys in .mcp.json, .codex/config.toml, .vscode/mcp.json, .gemini/settings.json, plus
 // deny patterns in .claude/settings.json (mcp.mjs).
 // Copilot hooks: the planned hook keys of .claude/settings.json → the managed file .github/hooks/compass.json.
+// Gemini: the same hook keys → hooks.* keys in .gemini/settings.json. A skill with `disable-model-invocation: true` also gets
+// the Gemini command .gemini/commands/<name>.toml and an entry in skills.disabled (Gemini has no user-only skill). An Android stack adds
+// .agent/skills/ (Android Studio). A skill whose frontmatter has `mcp: [...]` installs only when one of those servers is selected.
 // An asset whose frontmatter has `stacks: [...]` installs only when one of those stacks is detected.
 // Skill, rule and block text gets the path placeholders of the resolved paths: {{DELIVERY_DIR}}, {{PERSONAS_FILE}} …
 
@@ -35,6 +38,8 @@ import { loadUpstream, sourceDir } from './upstream.mjs'
 import { dirs, frontmatter, isDir, list, safeRel, walk } from './util.mjs'
 
 const SKILL_ROOTS = ['.claude/skills', '.agents/skills']
+// Android Studio reads skills from .agent/skills/ (or .skills/), not from .agents/skills/.
+const ANDROID_STACKS = ['android-compose', 'android-java']
 
 const TEXT = /\.(md|txt|json|ya?ml|toml)$/
 const LICENCE = /^(LICEN[CS]E|COPYING)([.-][\w.-]+)?$/i
@@ -79,6 +84,28 @@ const codexAgent = (name, text) => {
   ].filter(Boolean).join('\n') + '\n'
 }
 
+// Gemini CLI reads .gemini/agents/*.md with a strict frontmatter: an unknown key fails the load. `gemini-model` sets the model;
+// without it the agent uses the session model. The Claude tool names map to the Gemini ones.
+const GEMINI_TOOLS = { Read: ['read_file', 'read_many_files', 'list_directory'], Grep: ['grep_search'], Glob: ['glob'],
+  Bash: ['run_shell_command'], Edit: ['replace'], MultiEdit: ['replace'], Write: ['write_file'] }
+const geminiAgent = (name, text) => {
+  const { data, body } = frontmatter(text)
+  const tools = [...new Set(list(data.tools).flatMap((t) => GEMINI_TOOLS[t] ?? []))]
+  const head = [
+    `name: ${data.name || name}`,
+    `description: ${JSON.stringify(data.description || name)}`,
+    tools.length && `tools: [${tools.join(', ')}]`,
+    data['gemini-model'] && `model: ${data['gemini-model']}`,
+  ].filter(Boolean)
+  return `---\n${head.join('\n')}\n---\n${body}`
+}
+
+// A Gemini custom command for a skill that only the user starts: /<name> [arguments].
+const geminiCommand = (name, text) => [
+  `description = ${tomlValue(frontmatter(text).data.description || name)}`,
+  `prompt = ${tomlText(`Read \`.agents/skills/${name}/SKILL.md\` and follow it.\nArguments: {{args}}\n`)}`,
+].join('\n') + '\n'
+
 // Copilot ignores `model` in .claude/agents. Frontmatter `copilot-model` is a Copilot model display name.
 // `effort` gives the Copilot reasoning effort. `copilot-instructions: true` loads the custom instructions (AGENTS.md) into the agent.
 const copilotAgent = (name, text) => {
@@ -114,6 +141,32 @@ const copilotHooks = (claude = new Map()) => {
   return Object.keys(hooks).length ? `${JSON.stringify({ version: 1, hooks }, null, 2)}\n` : null
 }
 
+// Gemini CLI hooks: BeforeTool, AfterAgent, SessionStart and AfterTool, from the planned Claude hook keys. The timeout is in ms.
+// Gemini sets CLAUDE_PROJECT_DIR too, so the Claude command runs as it is with --gemini. The guard also covers MCP tools.
+const GEMINI_EVENTS = { PreToolUse: 'BeforeTool', Stop: 'AfterAgent', SessionStart: 'SessionStart', PostToolUseFailure: 'AfterTool' }
+const GEMINI_MATCH = { Read: 'read_file|read_many_files|list_directory', Grep: 'grep_search', Glob: 'glob', Bash: 'run_shell_command',
+  Edit: 'replace', Write: 'write_file' }
+const geminiMatcher = (event, matcher) => {
+  if (event !== 'PreToolUse') return null
+  const names = (matcher ?? '').split('|').flatMap((m) => GEMINI_MATCH[m] ?? [])
+  return names.length ? `${[...new Set(names)].join('|')}|mcp_.*` : null
+}
+const geminiHooks = (claude = new Map()) => Object.entries(GEMINI_EVENTS).flatMap(([event, gemini]) => {
+  const groups = (claude.get(`hooks.${event}`) ?? []).map((group) => {
+    const matcher = geminiMatcher(event, group.matcher)
+    return {
+      ...(matcher && { matcher }),
+      hooks: (group.hooks ?? []).map((h, i) => ({
+        name: `compass-${/compass\.mjs"? (\w+)/.exec(h.command)?.[1] ?? i}`,
+        type: 'command',
+        command: `${h.command} --gemini`,
+        ...(h.timeout && { timeout: h.timeout * 1000 }),
+      })),
+    }
+  }).filter((g) => g.hooks.length)
+  return groups.length ? [[`hooks.${gemini}`, groups]] : []
+})
+
 export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
   const errors = []
   const warnings = []
@@ -125,6 +178,7 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
   const keys = new Map()
   const blocks = new Map()
   const skills = new Set()
+  const userOnly = []
 
   const addFile = (dest, content, mode = 'managed', exec = false) => {
     if (excluded(dest)) return
@@ -132,6 +186,9 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
     else files.set(dest, { content, mode, exec })
   }
   const exec = (abs) => (statSync(abs).mode & 0o111) !== 0
+  const mcp = mcpPlan({ AC, config, stacks })
+  const roots = stacks.some((s) => ANDROID_STACKS.includes(s)) ? [...SKILL_ROOTS, '.agent/skills'] : SKILL_ROOTS
+  const needs = (text) => { const want = list(frontmatter(text).data.mcp); return !want.length || want.some((m) => mcp.selected.includes(m)) }
   const copy = (abs, dest, mode) => addFile(dest, readFileSync(abs), mode, exec(abs))
   const addSkill = (name) => {
     if (skills.has(name)) { errors.push(`two sources ship skill ${name}`); return false }
@@ -165,11 +222,16 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
     for (const name of dirs(join(layer, 'skills'))) {
       const dir = join(layer, 'skills', name)
       const all = walk(dir)
-      if (!all.includes('SKILL.md') || excluded(name) || !fits(readFileSync(join(dir, 'SKILL.md'), 'utf8'), stacks)) continue
+      const head = all.includes('SKILL.md') ? readFileSync(join(dir, 'SKILL.md'), 'utf8') : ''
+      if (!head || excluded(name) || !fits(head, stacks) || !needs(head)) continue
       if (!addSkill(name)) continue
       for (const rel of all) {
         const content = fill(`skills/${name}/${rel}`, readFileSync(join(dir, rel)), vars, errors)
-        for (const base of SKILL_ROOTS) addFile(`${base}/${name}/${rel}`, content, 'managed', exec(join(dir, rel)))
+        for (const base of roots) addFile(`${base}/${name}/${rel}`, content, 'managed', exec(join(dir, rel)))
+      }
+      if (frontmatter(head).data['disable-model-invocation'] === 'true' && !excluded(`.gemini/commands/${name}.toml`)) {
+        addFile(`.gemini/commands/${name}.toml`, Buffer.from(geminiCommand(name, head)))
+        userOnly.push(name)
       }
     }
     for (const rel of walk(join(layer, 'agents')).filter((f) => /^[^/]+\.md$/.test(f))) {
@@ -177,6 +239,7 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
       if (!fits(text, stacks) || excluded(`agent:${rel.slice(0, -3)}`)) continue
       addFile(`.claude/agents/${rel}`, Buffer.from(text))
       addFile(`.codex/agents/${rel.slice(0, -3)}.toml`, Buffer.from(codexAgent(rel.slice(0, -3), text)))
+      addFile(`.gemini/agents/${rel}`, Buffer.from(geminiAgent(rel.slice(0, -3), text)))
       if (frontmatter(text).data['copilot-model']) addFile(`.github/agents/${rel.slice(0, -3)}.agent.md`, Buffer.from(copilotAgent(rel.slice(0, -3), text)))
     }
     for (const rel of walk(join(layer, 'rules')).filter((f) => f.endsWith('.md'))) {
@@ -187,7 +250,10 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
       if (!name) continue
       const { data, body } = frontmatter(text)
       if (!data.description) errors.push(`rules/${rel} needs a description for its Codex skill`)
-      else if (addSkill(name)) addFile(`.agents/skills/${name}/SKILL.md`, Buffer.from(`---\nname: ${name}\ndescription: ${JSON.stringify(data.description)}\n---\n${body}`))
+      else if (addSkill(name)) {
+        const skill = Buffer.from(`---\nname: ${name}\ndescription: ${JSON.stringify(data.description)}\n---\n${body}`)
+        for (const base of roots.filter((r) => r !== '.claude/skills')) addFile(`${base}/${name}/SKILL.md`, skill)
+      }
     }
     for (const rel of walk(join(layer, 'files'))) addFile(rel, fill(`files/${rel}`, readFileSync(join(layer, 'files', rel)), vars, errors), 'managed', exec(join(layer, 'files', rel)))
     for (const rel of walk(join(layer, 'seed'))) copy(join(layer, 'seed', rel), rel, 'seed')
@@ -200,7 +266,6 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
   }
 
   // MCP servers: the keys go into the provider files. Deny patterns join the planned permissions.deny list.
-  const mcp = mcpPlan({ AC, config, stacks })
   errors.push(...mcp.errors)
   warnings.push(...mcp.warnings)
   for (const [file, map] of mcp.keys) putKeys(file, map)
@@ -214,6 +279,9 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
 
   const copilot = copilotHooks(keys.get(settings))
   if (copilot) addFile(COPILOT_HOOKS, Buffer.from(copilot))
+  putKeys('.gemini/settings.json', geminiHooks(keys.get(settings)))
+  // Gemini ignores disable-model-invocation: a disabled skill leaves the listing, and its command still reads the file.
+  if (userOnly.length) putKeys('.gemini/settings.json', [['skills.disabled', userOnly.sort()]])
 
   // The ship pack: the /ship and /steward watch does not start with a project PreToolUse hook on shell commands.
   // The Claude guard drops Bash from its matcher. The user plugin guard and the permission rules still cover Bash.
@@ -244,7 +312,7 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
     for (const entry of src.skills) {
       const name = entry === '.' ? id : basename(entry)
       if (excluded(name) || !addSkill(name)) continue
-      if (!cached) { held.push(...SKILL_ROOTS.map((base) => `${base}/${name}/`)); continue }
+      if (!cached) { held.push(...roots.map((base) => `${base}/${name}/`)); continue }
       const found = entry === '.' ? [''] : entry.includes('/') ? [`${entry}/`]
         : tree.filter((f) => !/(^|\/)\./.test(f) && (f === `${name}/SKILL.md` || f.endsWith(`/${name}/SKILL.md`)))
           .map((f) => f.slice(0, -'SKILL.md'.length))
@@ -255,8 +323,8 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
       const own = tree.filter((f) => f.startsWith(found[0]) && !/(^|\/)\./.test(f.slice(found[0].length)))
         .map((f) => [join(dir, f), f.slice(found[0].length)])
       for (const f of [...licences, ...tree.filter((t) => NOTICE.test(t))]) if (!own.some(([, rel]) => rel === f)) own.push([join(dir, f), f])
-      for (const [abs, rel] of own) for (const base of SKILL_ROOTS) copy(abs, `${base}/${name}/${rel}`)
-      if (!licences.length) for (const base of SKILL_ROOTS) addFile(`${base}/${name}/LICENSE`, Buffer.from(src.licenceText))
+      for (const [abs, rel] of own) for (const base of roots) copy(abs, `${base}/${name}/${rel}`)
+      if (!licences.length) for (const base of roots) addFile(`${base}/${name}/LICENSE`, Buffer.from(src.licenceText))
     }
   }
 

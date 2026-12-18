@@ -4,6 +4,8 @@ description: Read and write durable project memory with projectmem. Use before n
 risk_level: medium
 writes_files: false
 requires_tools: [pjm]
+metadata:
+  mcp: [projectmem]
 ---
 
 # project-memory

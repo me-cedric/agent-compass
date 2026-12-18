@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Gemini CLI and Gemini Code Assist (VS Code agent mode) are the fourth provider ([ADR 0008](docs/decisions/0008-gemini-provider.md)). `ac sync` writes the `GEMINI.md` block (it imports `AGENTS.md`), the hooks and MCP servers in `.gemini/settings.json`, the role agents in `.gemini/agents/`, a command in `.gemini/commands/` for each skill that only the user starts, and a `.geminiignore` seed. Gemini ignores `disable-model-invocation`, so compass lists those skills in `skills.disabled`. A remote MCP server with a secret header (`github`) is not written for Gemini, because Gemini redacts the variable. The hook takes `--gemini`. `ac doctor` checks the Gemini files. Konvoy owns `mcpServers.konvoy` in `.gemini/settings.json`.
+- The guard blocks tracker deletes and worklogs (`gh` and `glab` issue or repo delete, `jira issue delete` and `worklog`, `acli … worklog`) for every provider. Claude had deny rules only.
+- An Android project also gets the skills in `.agent/skills/` for Android Studio.
+- Less context: a web stack gets one browser MCP server (`playwright`); `chrome-devtools` is a suggestion now. A skill can name the MCP servers that it needs in `metadata.mcp`: `project-memory` installs only with `projectmem`. `working-style-skills` is user-started. `ac doctor --tokens` lists the selected MCP servers, which the budget does not count.
+
 ## 1.5.0 — 2026-12-17
 
 Asset changes since v1.4.0:

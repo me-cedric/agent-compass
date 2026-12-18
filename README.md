@@ -1,6 +1,6 @@
 # agent-compass
 
-Shared operating kit for AI coding agents (Claude Code, Codex, GitHub Copilot) in team repositories.
+Shared operating kit for AI coding agents (Claude Code, Codex, GitHub Copilot, Gemini) in team repositories.
 
 Compass gives a project one agent contract, a small set of skills, role agents, stack rules, MCP servers and CI packs.
 It installs them from a git submodule that is pinned to a release tag. A per-file hash lock keeps updates exact. An edit in the project is never lost.
@@ -48,6 +48,7 @@ See [docs/guide/install.md](docs/guide/install.md).
 | Claude Code | `CLAUDE.md` (imports `AGENTS.md`), `.claude/skills`, `.claude/agents`, `.claude/rules` | Output style, hooks, permission rules, agent model pins, the `deliver` workflow. |
 | Codex | `AGENTS.md`, `.agents/skills`, `.codex/agents` | `model_verbosity`, reasoning summary, hooks, agent model pins. |
 | GitHub Copilot | `AGENTS.md`, `.claude/skills`, `.claude/agents`, `.claude/rules`, `.github/agents` | Agent model pins and MCP servers. |
+| Gemini CLI, Gemini Code Assist | `GEMINI.md` (imports `AGENTS.md`), `.agents/skills`, `.gemini/agents`, `.gemini/commands` | Hooks, MCP servers, subagents, commands for user-started skills. |
 
 ## Docs
 
