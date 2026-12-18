@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { blockFind, blockInner } from '../engine/merge.mjs'
+import { geminiHooks } from '../engine/plan.mjs'
 
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)))
 const read = (p) => readFileSync(join(REPO, p), 'utf8')
@@ -27,4 +28,11 @@ test('.claude holds the core output style and the core settings keys, with the h
   }
   assert.ok(expected.hooks.PreToolUse[0].hooks[0].command.includes(HOOK))
   assert.deepEqual(JSON.parse(read('.claude/settings.json')), expected)
+})
+
+test('Gemini reads the same contract: GEMINI.md imports AGENTS.md, and .gemini/settings.json runs the Claude hooks in the Gemini form', () => {
+  assert.match(read('GEMINI.md'), /^@\.\/AGENTS\.md$/m)
+  const claude = JSON.parse(read('.claude/settings.json')).hooks
+  const hooks = Object.fromEntries(geminiHooks(new Map(Object.entries(claude).map(([e, g]) => [`hooks.${e}`, g]))).map(([k, g]) => [k.slice(6), g]))
+  assert.deepEqual(JSON.parse(read('.gemini/settings.json')), { hooks })
 })

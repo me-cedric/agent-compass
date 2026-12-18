@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The Gemini extension `compass-user` loads the whole compass block (`AGENTS.md`) beside its `GEMINI.md`, as the Claude user setup imports it. Before, it had the answer shape only.
+- The agent-compass repository has a `GEMINI.md` that imports `AGENTS.md` and a `.gemini/settings.json` with the core hooks, so Gemini gets the contract in this repository too.
+
 ## 1.7.0 — 2026-12-18
 
 Asset changes since v1.6.0:

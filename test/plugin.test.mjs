@@ -63,8 +63,10 @@ test('the Gemini extension hooks are the plugin hooks in the Gemini form, and it
   const text = JSON.stringify(json('plugins/compass-gemini/hooks/hooks.json').hooks).replaceAll('${extensionPath}${/}hooks${/}compass.mjs', '${CLAUDE_PLUGIN_ROOT}/hooks/compass.mjs')
   assert.deepEqual(JSON.parse(text), want)
   const manifest = json('plugins/compass-gemini/gemini-extension.json')
-  assert.deepEqual([manifest.name, manifest.version, manifest.contextFileName], ['compass-user', VERSION, 'GEMINI.md'])
-  assert.match(read('plugins/compass-gemini/GEMINI.md'), /`compass-style`/)
+  assert.deepEqual([manifest.name, manifest.version, manifest.contextFileName], ['compass-user', VERSION, ['AGENTS.md', 'GEMINI.md']])
+  // The extension loads the whole compass block, as the Claude user setup imports it.
+  assert.equal(read('plugins/compass-gemini/AGENTS.md'), read('core/blocks/AGENTS.md'))
+  assert.match(read('plugins/compass-gemini/GEMINI.md'), /Put the action first/)
 })
 
 test('the plugin carries the asd-ste100 skill at the pinned upstream sha, with its LICENSE', () => {

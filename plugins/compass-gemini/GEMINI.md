@@ -1,6 +1,6 @@
-# Compass
+# Compass answer shape
 
-- Apply the `compass-style` skill: `ponytail` (full), `i-have-adhd`, `caveman`, and `asd-ste100` for durable text.
-- Start with a one-line acknowledgement. Do not write text between tool calls.
-- End with one summary: the changed files, each check command with its result, and the open items.
+AGENTS.md beside this file is the compass contract. These lines complete its answer gate.
+
 - Put the action first. No preamble, no recap, no closing pleasantry.
+- Explain in full only when the user asks for an explanation.
