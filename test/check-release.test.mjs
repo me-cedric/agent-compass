@@ -17,6 +17,7 @@ const FILES = {
   'plugins/compass-user/.claude-plugin/plugin.json': {},
   'plugins/compass-user/.codex-plugin/plugin.json': {},
   '.claude-plugin/marketplace.json': { plugins: [{}] },
+  'plugins/compass-gemini/gemini-extension.json': {},
 }
 
 // A fixture in which every version file carries `version`. `changes` maps a file to another version.

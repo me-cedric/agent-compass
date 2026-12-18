@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `ac init --providers <list>` and `ac sync --providers <list>` set up only the chosen providers (`claude`, `codex`, `copilot`, `gemini`). The choice goes into `providers` in `.agents/compass.json`. A later `ac sync --providers` adds the files and keys of a new provider and removes those of a removed one. A settings file or block file that is empty after the removal goes. The `compass` skill asks for the providers at init and gives only their user-level install commands.
+- The Gemini CLI extension `compass-user` (`plugins/compass-gemini/`) gives Gemini the user-level style contract: the compass hooks, the `compass-style` and `asd-ste100` skills and a short `GEMINI.md`. Install it with `gemini extensions install <path>/plugins/compass-gemini`. The user copy of a hook steps back when the project `.gemini/settings.json` runs the compass hook for the event. Before, the `--gemini` hook never stepped back.
+
 ## 1.6.0 — 2026-12-18
 
 Asset changes since v1.5.0:

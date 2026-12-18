@@ -14,7 +14,8 @@ Without `--root`, `sync`, `check` and `doctor` find the project root above the c
    git submodule add <compass-url> docs/agent-compass
    git -C docs/agent-compass checkout <tag>
    ```
-2. Run `ac init`. It creates `.agents/compass.json`, then syncs.
+2. Run `ac init --providers <list>`, for example `--providers claude,gemini`. It creates `.agents/compass.json`, then syncs.
+   The providers are `claude`, `codex`, `copilot` and `gemini`. Without `--providers`, compass sets up all four.
 3. Run `ac doctor`. Fix each `fail` line.
 4. Run `ac check --frozen`. It must pass.
 5. Commit the submodule, `.gitmodules`, `.agents/` and the generated files.
@@ -137,8 +138,13 @@ See the [ownership contract](../contract/ownership.md).
 | `exclude` | Names and paths that sync does not install. |
 | `upstream` | Ids of the pinned upstream skill sources to install. |
 | `mcp` | Names of the MCP servers to install. |
+| `providers` | The providers to set up: `claude`, `codex`, `copilot`, `gemini`. Without it, compass sets up all four. |
 | `schema` | Name of the OpenSpec schema to install. It is a folder in `core/openspec/`: `konvoy-delivery` (default) or `shipyard-delivery`. |
 | `paths` | Docs path keys. Compass ignores them when `.agents/konvoy.json` exists. |
+
+To change the providers later, run `ac sync --providers <list>` with the full new list.
+Compass writes the files and keys of an added provider and removes those of a removed one. It deletes a file that is empty after the removal. An edited file stays as `kept`.
+`AGENTS.md` and `.agents/hooks/` stay for every provider. Copilot reads `.claude/agents/`, `.claude/rules/` and `.claude/skills/`, so those stay with Copilot.
 
 Choose `packs`, `exclude`, `upstream` and `mcp` in [assets.md](assets.md). The path keys are in the [ownership contract](../contract/ownership.md#path-keys).
 
@@ -189,6 +195,7 @@ The token count is an estimate of 4 characters for each token.
 
 The plugin `compass-user` applies the style contract in every repository, not only in a compass project. It has the compass hooks, the answer-shape output style,
 the `compass-style` and `asd-ste100` skills and a cache-aware status line. Install it once for each provider. The path is the compass checkout.
+Run only the lines of the providers that you use.
 `ponytail`, `caveman` and `i-have-adhd` are plugins of their own; `ac doctor --global` prints the install command of each one that is missing,
 and the two settings that a plugin cannot set: `outputStyle` and `attribution`.
 
@@ -196,7 +203,12 @@ and the two settings that a plugin cannot set: `outputStyle` and `attribution`.
 claude plugin marketplace add <path> && claude plugin install compass-user@agent-compass
 codex plugin marketplace add <path> && codex plugin add compass-user@agent-compass
 copilot plugin marketplace add <path> && copilot plugin install compass-user@agent-compass
+gemini extensions install <path>/plugins/compass-gemini
 ```
+
+Gemini has no plugin marketplace. The extension `compass-user` in `plugins/compass-gemini/` has the same hooks and skills, and its `GEMINI.md` gives the answer shape.
+Gemini copies a local extension: run `gemini extensions update compass-user` after you pull a new compass release.
+In a compass project, the user copy of each hook steps back when the project `.gemini/settings.json` runs the compass hook for that event.
 
 `ac doctor --global` reads your user-level Claude Code and Codex setup and writes nothing. It lists the enabled plugins, the MCP servers and the hooks of four events: `SessionStart`, `UserPromptSubmit`, `SubagentStart` and `PreCompact`. These events put text into the context.
 It names each item of the recommended set that is missing, with the command that fixes it. `--measure` runs each `SessionStart` hook once and counts its output.

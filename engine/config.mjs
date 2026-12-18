@@ -10,6 +10,10 @@ export const KONVOY = '.agents/konvoy.json'
 export const LOCK = '.agents/compass.lock.json'
 export const SCHEMA = 'konvoy-delivery'
 export const DEFAULT_CONFIG = { version: 1, packs: [], exclude: [] }
+// The providers that compass sets up. compass.json "providers" picks some of them; without it, compass sets up all four.
+export const PROVIDERS = ['claude', 'codex', 'copilot', 'gemini']
+export const providerErrors = (v, label) => (Array.isArray(v) && v.length && v.every((p) => PROVIDERS.includes(p)) ? []
+  : [`${label}: "providers" must be a list of one or more of ${PROVIDERS.join(', ')}`])
 
 // Konvoy RepoPaths keys and defaults (konvoy src-tauri/src/infrastructure/config.rs).
 export const PATH_DEFAULTS = {
@@ -72,6 +76,7 @@ export const loadConfig = (root, AC, { init = false } = {}) => {
   if (data.upstream !== undefined && !strings(data.upstream)) errors.push(`${CONFIG}: "upstream" must be a list of upstream source ids`)
   if (data.mcp !== undefined && !strings(data.mcp)) errors.push(`${CONFIG}: "mcp" must be a list of MCP server names`)
   if (data.plugins !== undefined && !strings(data.plugins)) errors.push(`${CONFIG}: "plugins" must be a list of Claude plugin ids`)
+  if (data.providers !== undefined) errors.push(...providerErrors(data.providers, CONFIG))
   if (!strings(config.packs)) errors.push(`${CONFIG}: "packs" must be a list of pack names`)
   else {
     for (const pack of config.packs) {

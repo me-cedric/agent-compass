@@ -522,3 +522,22 @@ test('--gemini gate reads the Gemini transcript and prompt_response; start and h
   assert.equal((await gem('hint', { ...fail, tool_response: { llmContent: 'Output: ECONNREFUSED\nExit Code: 0' } })).stdout, '')
   rmSync(join(dir, '.agents'), { recursive: true, force: true })
 })
+
+test('--gemini: the user extension steps back when the project .gemini/settings.json runs the compass hook for the event', async () => {
+  const host = join(dir, 'gem-host')
+  const user = join(dir, 'user5/hooks/compass.mjs')
+  for (const f of [user, join(host, '.gemini/x'), join(host, '.claude/x')]) mkdirSync(dirname(f), { recursive: true })
+  copyFileSync(HOOK, user)
+  const { CLAUDE_PROJECT_DIR: _, GEMINI_PROJECT_DIR: __, ...bare } = process.env
+  const env = { env: { ...bare, GEMINI_PROJECT_DIR: host, CLAUDE_PROJECT_DIR: host } }
+  const guard = (tool_name, tool_input) => runNode([user, 'guard', '--gemini'], { input: JSON.stringify({ hook_event_name: 'BeforeTool', tool_name, tool_input }), ...env })
+  const secret = { file_path: '/repo/.env' }
+  const claudeGroup = { hooks: [{ type: 'command', command: 'node "${CLAUDE_PROJECT_DIR:-.}/.agents/hooks/compass.mjs" guard' }] }
+  writeFileSync(join(host, '.claude/settings.json'), JSON.stringify({ hooks: { PreToolUse: [claudeGroup] } }))
+  assert.equal((await guard('read_file', secret)).code, 2, 'Gemini does not read the Claude settings: the extension guards')
+  const group = { matcher: 'read_file|run_shell_command', hooks: [{ name: 'compass-guard', type: 'command', command: 'node "${CLAUDE_PROJECT_DIR:-.}/.agents/hooks/compass.mjs" guard --gemini' }] }
+  writeFileSync(join(host, '.gemini/settings.json'), JSON.stringify({ hooks: { BeforeTool: [group] } }))
+  assert.equal((await guard('read_file', secret)).code, 0, 'the project guard runs read_file, so the extension steps back')
+  assert.equal((await guard('write_file', { file_path: 'package-lock.json', content: '{}' })).code, 2, 'the project matcher leaves write_file out')
+  assert.match((await runNode([user, 'start', '--gemini'], env)).stdout, /"hookEventName":"SessionStart"/, 'SessionStart is not listed, so the extension runs it')
+})

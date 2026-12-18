@@ -5,6 +5,7 @@ export const VERSION_FILES = [
   { file: 'plugins/compass-user/.claude-plugin/plugin.json', path: ['version'] },
   { file: 'plugins/compass-user/.codex-plugin/plugin.json', path: ['version'] },
   { file: '.claude-plugin/marketplace.json', path: ['plugins', 0, 'version'] },
+  { file: 'plugins/compass-gemini/gemini-extension.json', path: ['version'] },
 ]
 
 export const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/

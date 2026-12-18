@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { geminiHooks } from '../engine/plan.mjs'
 import { runNode } from './helpers.mjs'
 
 const REPO = dirname(dirname(fileURLToPath(import.meta.url)))
@@ -45,6 +46,25 @@ test('the manifests, the marketplaces and the package have one version and one p
   assert.equal(codex.skills, './skills/')
   assert.equal(market.plugins[0].source, './plugins/compass-user')
   assert.equal(codexMarket.plugins[0].source.path, './plugins/compass-user')
+})
+
+// The Gemini extension has its own folder: Gemini reads hooks/hooks.json and rejects the Claude event names in it.
+test('the Gemini extension copies the plugin skills and the core hook byte for byte', () => {
+  assert.equal(read('plugins/compass-gemini/hooks/compass.mjs'), read('core/files/.agents/hooks/compass.mjs'))
+  const files = (root) => readdirSync(join(REPO, root), { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name).slice(join(REPO, root).length + 1)).sort()
+  assert.deepEqual(files('plugins/compass-gemini/skills'), files('plugins/compass-user/skills'))
+  for (const f of files('plugins/compass-user/skills')) assert.equal(read('plugins/compass-gemini/skills', f), read('plugins/compass-user/skills', f), f)
+})
+
+test('the Gemini extension hooks are the plugin hooks in the Gemini form, and its manifest has the plugin name and version', () => {
+  const claude = json('plugins/compass-user/hooks/hooks.json').hooks
+  const want = Object.fromEntries(geminiHooks(new Map(Object.entries(claude).map(([e, g]) => [`hooks.${e}`, g]))).map(([k, g]) => [k.slice(6), g]))
+  const text = JSON.stringify(json('plugins/compass-gemini/hooks/hooks.json').hooks).replaceAll('${extensionPath}${/}hooks${/}compass.mjs', '${CLAUDE_PLUGIN_ROOT}/hooks/compass.mjs')
+  assert.deepEqual(JSON.parse(text), want)
+  const manifest = json('plugins/compass-gemini/gemini-extension.json')
+  assert.deepEqual([manifest.name, manifest.version, manifest.contextFileName], ['compass-user', VERSION, 'GEMINI.md'])
+  assert.match(read('plugins/compass-gemini/GEMINI.md'), /`compass-style`/)
 })
 
 test('the plugin carries the asd-ste100 skill at the pinned upstream sha, with its LICENSE', () => {
@@ -131,6 +151,16 @@ test('codex: the plugin installs into an isolated CODEX_HOME', { skip: !availabl
   sh('codex', ['plugin', 'marketplace', 'add', REPO], env)
   sh('codex', ['plugin', 'add', 'compass-user@agent-compass'], env)
   assert.match(sh('codex', ['plugin', 'list'], env), new RegExp(`compass-user@agent-compass\\s+installed, enabled\\s+${VERSION.replaceAll('.', '\\.')}`))
+})
+
+test('gemini: the extension installs into an isolated HOME', { skip: !available('gemini') && 'gemini is not on PATH', timeout: 120_000 }, () => {
+  const env = { ...isolated({}), GEMINI_CLI_TRUST_WORKSPACE: 'true', GIT_TERMINAL_PROMPT: '0' }
+  sh('gemini', ['extensions', 'install', join(REPO, 'plugins/compass-gemini'), '--consent'], env)
+  // Gemini prints the list on stderr.
+  const r = spawnSync('gemini', ['extensions', 'list'], { env, encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'] })
+  const list = `${r.stdout}${r.stderr}`
+  assert.match(list, new RegExp(`compass-user \\(${VERSION.replaceAll('.', '\\.')}\\)`))
+  assert.match(list, /compass-style:/)
 })
 
 test('copilot: the plugin installs into an isolated COPILOT_HOME', { skip: !available('copilot') && 'copilot is not on PATH', timeout: 60_000 }, () => {

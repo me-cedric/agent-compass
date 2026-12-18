@@ -295,24 +295,26 @@ const read = () => { try { return JSON.parse(readFileSync(0, 'utf8') || '{}') } 
 // the project hook runs it: the project lock owns the hook key of that event, or the project settings file lists a compass hook
 // for it (the compass repository runs its own copy without a lock). A host that kept its own hooks still gets the .env guard.
 // The hint runs on PostToolUseFailure in Claude Code and on PostToolUse in Codex.
+// Gemini (the user extension) reads .gemini/settings.json and the Gemini event names.
 // A project guard whose matcher leaves a tool out (the ship pack drops Bash) does not make the user copy step back for that tool.
 const EVENTS = { start: 'SessionStart', guard: 'PreToolUse', gate: 'Stop', check: 'Stop', hint: process.env.CLAUDE_PROJECT_DIR ? 'PostToolUseFailure' : 'PostToolUse' }
+const GEMINI_EVENTS = { start: 'SessionStart', guard: 'BeforeTool', gate: 'AfterAgent', check: 'AfterAgent', hint: 'AfterTool' }
 const deferred = (mode, tool) => {
-  if (gemini) return false
   const real = (p) => { try { return realpathSync(p) } catch { return p } }
   const me = real(fileURLToPath(import.meta.url))
-  const root = process.env.CLAUDE_PROJECT_DIR || process.cwd()
+  const root = process.env.GEMINI_PROJECT_DIR || process.env.CLAUDE_PROJECT_DIR || process.cwd()
   const rel = relative(real(root), me)
   if (existsSync(join(dirname(me), '..', 'compass.lock.json')) || !(rel.startsWith('..') || isAbsolute(rel))) return false
   const json = (p) => { try { return JSON.parse(readFileSync(join(root, p), 'utf8')) } catch { return null } }
-  const file = process.env.CLAUDE_PROJECT_DIR ? '.claude/settings.json' : '.codex/hooks.json'
-  const groups = json(file)?.hooks?.[EVENTS[mode]]
+  const file = gemini ? '.gemini/settings.json' : process.env.CLAUDE_PROJECT_DIR ? '.claude/settings.json' : '.codex/hooks.json'
+  const event = (gemini ? GEMINI_EVENTS : EVENTS)[mode]
+  const groups = json(file)?.hooks?.[event]
   const runs = new RegExp(`compass\\.mjs"? ${mode}( |$)`)
   const mine = Array.isArray(groups) ? groups.filter((g) => g?.hooks?.some?.((h) => typeof h?.command === 'string' && runs.test(h.command))) : []
   if (mode === 'guard' && typeof tool === 'string' && mine.length) {
     return mine.some((g) => { try { return !g.matcher || new RegExp(`^(?:${g.matcher})$`).test(tool) } catch { return true } })
   }
-  if (json('.agents/compass.lock.json')?.keys?.[file]?.[`hooks.${EVENTS[mode]}`]) return true
+  if (json('.agents/compass.lock.json')?.keys?.[file]?.[`hooks.${event}`]) return true
   return mine.length > 0
 }
 

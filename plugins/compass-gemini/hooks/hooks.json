@@ -1,0 +1,59 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "read_file|read_many_files|list_directory|grep_search|glob|run_shell_command|replace|write_file|mcp_.*",
+        "hooks": [
+          {
+            "name": "compass-guard",
+            "type": "command",
+            "command": "node \"${extensionPath}${/}hooks${/}compass.mjs\" guard --gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterAgent": [
+      {
+        "hooks": [
+          {
+            "name": "compass-gate",
+            "type": "command",
+            "command": "node \"${extensionPath}${/}hooks${/}compass.mjs\" gate --gemini",
+            "timeout": 10000
+          },
+          {
+            "name": "compass-check",
+            "type": "command",
+            "command": "node \"${extensionPath}${/}hooks${/}compass.mjs\" check --gemini",
+            "timeout": 600000
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "name": "compass-start",
+            "type": "command",
+            "command": "node \"${extensionPath}${/}hooks${/}compass.mjs\" start --gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "hooks": [
+          {
+            "name": "compass-hint",
+            "type": "command",
+            "command": "node \"${extensionPath}${/}hooks${/}compass.mjs\" hint --gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

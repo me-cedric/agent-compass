@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { CONFIG } from '../engine/config.mjs'
+import { CONFIG, providerErrors } from '../engine/config.mjs'
 import { checkDocs } from '../engine/docs.mjs'
 import { doctor } from '../engine/doctor.mjs'
 import { pinTag } from '../engine/git.mjs'
@@ -70,6 +70,10 @@ Options:
                  servers, hooks), the recommended set and the 0.9 leftovers. Read only.
   --measure      With doctor --global: run each SessionStart hook once and count its output.
   --docs         With check: check only the docs layout. With migrate: migrate the docs layout.
+  --providers <list>
+                 With init and sync: set up only these providers, for example claude,gemini.
+                 The choice goes into .agents/compass.json. A provider that you leave out loses
+                 its files and keys at the next sync. The default is claude,codex,copilot,gemini.
   --from-specs <dir>
                  With init: create the docs layout and copy the documents in <dir> into
                  the OpenSpec inbox. Then run the spec-flow skill.
@@ -183,6 +187,7 @@ const main = async () => {
         measure: { type: 'boolean' },
         docs: { type: 'boolean' },
         'from-specs': { type: 'string' },
+        providers: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
     })
@@ -208,6 +213,9 @@ const main = async () => {
   if (opts.docs && opts.frozen) return usage('--frozen does not apply with --docs.')
   if (opts['from-specs'] !== undefined && command !== 'init') return usage('--from-specs applies to init only.')
   if (opts['from-specs'] === '') return usage('--from-specs needs a folder.')
+  if (opts.providers !== undefined && !['init', 'sync'].includes(command)) return usage('--providers applies to init and sync only.')
+  const providers = opts.providers?.split(',').map((p) => p.trim()).filter(Boolean)
+  if (providers && providerErrors(providers, '--providers').length) return usage(providerErrors(providers, '--providers')[0])
 
   if (opts.global) {
     const report = doctorGlobal({ AC, root: resolve(opts.root || process.cwd()), measure: Boolean(opts.measure) })
@@ -259,7 +267,7 @@ const main = async () => {
     // --from-specs stages first, so the sync sees the new OpenSpec dir and installs the schema there.
     const stage = opts['from-specs'] !== undefined ? stageSpecs({ AC, root, input: opts['from-specs'], apply }) : null
     const downgrade = command !== 'check' && Boolean(process.env[DOWNGRADE])
-    result = stage && !stage.ok ? { ok: false, errors: [], warnings: [], changes: [], stage } : syncHost({ AC, root, init: command === 'init', apply, diff: Boolean(opts.diff), downgrade })
+    result = stage && !stage.ok ? { ok: false, errors: [], warnings: [], changes: [], stage } : syncHost({ AC, root, init: command === 'init', apply, diff: Boolean(opts.diff), downgrade, providers })
     if (stage) result = { ...result, stage }
     if (command === 'check') result = { ...result, docs: checkDocs({ AC, root }) }
   }

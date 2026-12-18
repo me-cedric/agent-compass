@@ -10,13 +10,13 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PROVIDERS } from './config.mjs'
 import { isObj, safeRel } from './util.mjs'
 
 export const CATALOG = 'mcp/catalog.json'
 const REF = /^\$\{([A-Z][A-Z0-9_]*)\}$/
 const PLUGIN = /^[a-z][a-z0-9-]*@[a-z][a-z0-9-]*$/
 const BEARER = /^Bearer \$\{([A-Z][A-Z0-9_]*)\}$/
-const PROVIDERS = ['claude', 'codex', 'copilot', 'gemini']
 
 const empty = (v) => v === undefined || (Array.isArray(v) ? !v.length : isObj(v) && !Object.keys(v).length)
 const prune = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => !empty(v)))
@@ -134,7 +134,7 @@ export const mcpPlan = ({ AC, config, stacks }) => {
   const commands = {}
   for (const name of selected) {
     const e = servers[name]
-    const providers = e.providers || PROVIDERS
+    const providers = (e.providers || PROVIDERS).filter((p) => (config.providers ?? PROVIDERS).includes(p))
     if (e.command) (commands[e.command] ??= []).push(name)
     if (e.status === 'trial') warnings.push(`MCP server "${name}" is a trial server`)
     if (providers.includes('gemini') && geminiRedacts(e)) warnings.push(`MCP server "${name}" is not written for Gemini: Gemini removes a secret variable from a header value`)

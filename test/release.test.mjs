@@ -26,6 +26,7 @@ const makeRepo = () => {
   put('package.json', { name: 'fixture', version: '1.2.3' })
   put('plugins/compass-user/.claude-plugin/plugin.json', { name: 'compass-user', version: '1.2.3' })
   put('plugins/compass-user/.codex-plugin/plugin.json', { name: 'compass-user', version: '1.2.3', skills: './skills/' })
+  put('plugins/compass-gemini/gemini-extension.json', { name: 'compass-user', version: '1.2.3' })
   put('.claude-plugin/marketplace.json', { name: 'm', plugins: [{ name: 'compass-user', version: '1.2.3' }] })
   put('CHANGELOG.md', CHANGELOG)
   return dir

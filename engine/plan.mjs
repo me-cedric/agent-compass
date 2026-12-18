@@ -29,7 +29,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
-import { PATH_DEFAULTS, SCHEMA, schemaDir } from './config.mjs'
+import { PATH_DEFAULTS, PROVIDERS, SCHEMA, schemaDir } from './config.mjs'
 import { detectPacks, detectStacks } from './detect.mjs'
 import { SCREENS_SEED, screensFile } from './docs.mjs'
 import { mcpPlan } from './mcp.mjs'
@@ -40,6 +40,23 @@ import { dirs, frontmatter, isDir, list, safeRel, walk } from './util.mjs'
 const SKILL_ROOTS = ['.claude/skills', '.agents/skills']
 // Android Studio reads skills from .agent/skills/ (or .skills/), not from .agents/skills/.
 const ANDROID_STACKS = ['android-compose', 'android-java']
+
+// The providers that read a host path. A path that no row matches is shared (AGENTS.md, .agents/hooks/, CI files).
+// Copilot reads .claude/agents/ and .claude/rules/. It reads .claude/skills/ too, so .agents/skills/ is for Copilot only without Claude.
+const READERS = [
+  [/^\.claude\/(agents|rules)\//, ['claude', 'copilot']],
+  [/^(\.claude\/|CLAUDE\.md$|\.mcp\.json$|REVIEW\.md$)/, ['claude']],
+  [/^\.codex\//, ['codex']],
+  [/^(\.github\/(hooks|agents)\/|\.vscode\/mcp\.json$)/, ['copilot']],
+  [/^(\.gemini\/|GEMINI\.md$|\.geminiignore$|\.agent\/skills\/)/, ['gemini']],
+  [/^\.agents\/skills\//, ['codex', 'gemini', 'copilot']],
+]
+export const readBy = (path, providers = PROVIDERS) => {
+  const readers = READERS.find(([re]) => re.test(path))?.[1]
+  if (!readers) return true
+  const copilot = !path.startsWith('.agents/skills/') || !providers.includes('claude')
+  return readers.some((p) => providers.includes(p) && (p !== 'copilot' || copilot))
+}
 
 const TEXT = /\.(md|txt|json|ya?ml|toml)$/
 const LICENCE = /^(LICEN[CS]E|COPYING)([.-][\w.-]+)?$/i
@@ -151,7 +168,7 @@ const geminiMatcher = (event, matcher) => {
   const names = (matcher ?? '').split('|').flatMap((m) => GEMINI_MATCH[m] ?? [])
   return names.length ? `${[...new Set(names)].join('|')}|mcp_.*` : null
 }
-const geminiHooks = (claude = new Map()) => Object.entries(GEMINI_EVENTS).flatMap(([event, gemini]) => {
+export const geminiHooks = (claude = new Map()) => Object.entries(GEMINI_EVENTS).flatMap(([event, gemini]) => {
   const groups = (claude.get(`hooks.${event}`) ?? []).map((group) => {
     const matcher = geminiMatcher(event, group.matcher)
     return {
@@ -173,9 +190,14 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
   const held = []
   const vars = placeholders(paths, { AC, root })
   const stacks = detectStacks(root, { openspecDir: paths.openspec })
-  const excluded = (id) => config.exclude.some((e) => id === e || (e.endsWith('/') && id.startsWith(e)))
+  const providers = config.providers ?? PROVIDERS
+  // A path that no selected provider reads is left out like an excluded one, so a provider removed later loses its files and keys.
+  const dropped = (id) => config.exclude.some((e) => id === e || (e.endsWith('/') && id.startsWith(e)))
+  const excluded = (id) => !readBy(id.split('#')[0], providers) || dropped(id)
   const files = new Map()
   const keys = new Map()
+  // The Claude hook keys give the Copilot and Gemini hooks, also when Claude is not a selected provider.
+  const hookKeys = new Map()
   const blocks = new Map()
   const skills = new Set()
   const userOnly = []
@@ -199,6 +221,7 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
   const putKeys = (file, entries) => {
     const target = new Map(keys.get(file))
     for (const [key, value] of entries) {
+      if (file === '.claude/settings.json' && key.startsWith('hooks.') && !dropped(`${file}#${key}`)) hookKeys.set(key, value)
       if (excluded(`${file}#${key}`)) continue
       if (target.has(key)) errors.push(`two sources set ${file}#${key}`)
       target.set(key, value)
@@ -245,7 +268,7 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
     for (const rel of walk(join(layer, 'rules')).filter((f) => f.endsWith('.md'))) {
       const text = fill(`rules/${rel}`, readFileSync(join(layer, 'rules', rel)), vars, errors).toString('utf8')
       const name = /^(stack-[a-z0-9-]+)\.md$/.exec(rel)?.[1]
-      if (!fits(text, stacks) || excluded(`.claude/rules/${rel}`) || (name && excluded(name))) continue
+      if (!fits(text, stacks) || dropped(`.claude/rules/${rel}`) || (name && excluded(name))) continue
       addFile(`.claude/rules/${rel}`, Buffer.from(text))
       if (!name) continue
       const { data, body } = frontmatter(text)
@@ -277,9 +300,9 @@ export const buildPlan =({ AC, root, config, paths, konvoy = false }) => {
     keys.set(settings, target)
   }
 
-  const copilot = copilotHooks(keys.get(settings))
+  const copilot = copilotHooks(hookKeys)
   if (copilot) addFile(COPILOT_HOOKS, Buffer.from(copilot))
-  putKeys('.gemini/settings.json', geminiHooks(keys.get(settings)))
+  putKeys('.gemini/settings.json', geminiHooks(hookKeys))
   // Gemini ignores disable-model-invocation: a disabled skill leaves the listing, and its command still reads the file.
   if (userOnly.length) putKeys('.gemini/settings.json', [['skills.disabled', userOnly.sort()]])
 

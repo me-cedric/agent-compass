@@ -12,7 +12,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { CONFIG, DEFAULT_CONFIG, konvoyOwns, loadConfig, loadKonvoy, LOCK, ownershipErrors, resolvePaths } from './config.mjs'
+import { CONFIG, DEFAULT_CONFIG, konvoyOwns, loadConfig, loadKonvoy, LOCK, ownershipErrors, providerErrors, resolvePaths } from './config.mjs'
 import { tagOf } from './git.mjs'
 import { arrayMerge, blockFind, blockInner, blockRemove, blockSet, entrySha, jsonDelete, jsonGet, jsonSet, tomlDelete, tomlGet, tomlRender, tomlSet } from './merge.mjs'
 import { buildPlan } from './plan.mjs'
@@ -72,6 +72,14 @@ const dropArray = (doc, key, was) => {
   const rest = Array.isArray(host) ? host.filter((e) => !mine.has(entrySha(e))) : host
   if (!Array.isArray(host) || rest.length === host.length) return { doc, action: 'release' }
   return { doc: rest.length ? jsonSet(doc, key, rest) : jsonDelete(doc, key), action: 'remove' }
+}
+
+// A file that holds nothing after compass removed its part goes: JSON with only empty objects, TOML or Markdown with only blanks.
+// A removed provider (compass.json "providers") so leaves no empty settings file.
+const hollow = (text, toml) => {
+  const empty = (v) => isObj(v) && Object.values(v).every(empty)
+  if (toml || !text.trim()) return !text.trim()
+  try { return empty(JSON.parse(text)) } catch { return false }
 }
 
 // True when the text is JSON after its comments and trailing commas go (strings stay as they are).
@@ -204,7 +212,7 @@ export const reconcile = (root, plan, lock) => {
       changed = true
       note('remove', file, k)
     }
-    if (changed) writes.set(file, { content: Buffer.from(doc) })
+    if (changed) writes.set(file, hollow(doc, toml) ? null : { content: Buffer.from(doc) })
     if (keptKeys.length) kept.set(file, Buffer.from(keptKeys.reduce((d, [k, v]) => (toml ? tomlSet(d, k, v) : jsonSet(d, k, v)), doc)))
     if (Object.keys(next).length) keys[file] = next
   }
@@ -220,7 +228,7 @@ export const reconcile = (root, plan, lock) => {
     const prev = lock.blocks[file]
     if (body === undefined) {
       if (cur === null) continue
-      if (cur === prev) { writes.set(file, { content: Buffer.from(blockRemove(raw)) }); note('remove', file, 'block') } else note('release', file, 'block')
+      if (cur === prev) { const rest = blockRemove(raw); writes.set(file, hollow(rest, true) ? null : { content: Buffer.from(rest) }); note('remove', file, 'block') } else note('release', file, 'block')
       continue
     }
     const target = sha(blockInner(body))
@@ -306,8 +314,10 @@ const conflicted = (root, plan) => [...[...plan.files].filter(([, w]) => w.mode 
 const CODEX_HOOKS = '.codex/hooks.json'
 const CODEX_TRUST = 'Codex: approve the changed hooks in /hooks before they run'
 
-const steps = ({ AC, root, apply, init, diff, downgrade }, version, tag) => {
+const steps = ({ AC, root, apply, init, diff, downgrade, providers }, version, tag) => {
   const cfg = loadConfig(root, AC, { init })
+  // --providers changes the providers in compass.json. The plan then adds and removes their files and keys.
+  if (providers) { cfg.errors.push(...providerErrors(providers, '--providers')); if (cfg.config) cfg.config.providers = providers }
   const kv = loadKonvoy(root)
   const lk = readLock(root)
   const early = [...cfg.errors, ...kv.errors, ...lk.errors]
@@ -335,9 +345,11 @@ const steps = ({ AC, root, apply, init, diff, downgrade }, version, tag) => {
   const lockTag = lk.lock.version === version ? lk.lock.tag : null
   const rec = reconcile(root, { ...plan, version, tag: tag ?? lockTag ?? null, released }, lk.lock)
   if (rec.errors.length) return { ...out, errors: rec.errors, changes: rec.changes }
-  const configWrite = cfg.created ? [[CONFIG, { content: Buffer.from(`${JSON.stringify(DEFAULT_CONFIG, null, 2)}\n`) }]] : []
+  const raw = cfg.created ? DEFAULT_CONFIG : readJson(join(root, CONFIG))
+  const nextConfig = providers ? { ...raw, providers } : raw
+  const configWrite = cfg.created || JSON.stringify(nextConfig) !== JSON.stringify(raw) ? [[CONFIG, { content: Buffer.from(`${JSON.stringify(nextConfig, null, 2)}\n`) }]] : []
   const writes = new Map([...configWrite, ...rec.writes])
-  const changes = [...configWrite.map(([path]) => ({ action: 'create', path })), ...rec.changes]
+  const changes = [...configWrite.map(([path]) => ({ action: cfg.created ? 'create' : 'update', path })), ...rec.changes]
   const drift = writes.size > 0 || rec.lockChanged || changes.some((c) => c.action === 'kept')
   const unsafe = [...writes.keys(), ...(rec.lockChanged ? [LOCK] : [])].filter((rel) => outside(root, rel))
   if (unsafe.length) return { ...out, changes, errors: unsafe.map((rel) => `${rel} is a symlink or leaves the project root; compass does not write it`) }
@@ -350,12 +362,12 @@ const steps = ({ AC, root, apply, init, diff, downgrade }, version, tag) => {
 
 // One pass for init, sync and check. apply=false writes nothing. diff adds a unified diff of each kept file.
 // downgrade accepts a lock from a newer compass: ac sync --to <tag> sets it on purpose.
-export const syncHost = ({ AC, root, apply = false, init = false, diff = false, downgrade = false }) => {
+export const syncHost = ({ AC, root, apply = false, init = false, diff = false, downgrade = false, providers }) => {
   const version = readJson(join(AC, 'package.json'))?.version || '0.0.0'
   const tag = tagOf(AC)
   const base = { ok: false, version, tag, errors: [], warnings: [], changes: [], drift: false, paths: {}, pathsFrom: null, stacks: [] }
   try {
-    return { ...base, ...steps({ AC, root, apply, init, diff, downgrade }, version, tag) }
+    return { ...base, ...steps({ AC, root, apply, init, diff, downgrade, providers }, version, tag) }
   } catch (err) {
     return { ...base, errors: [err.message] }
   }
