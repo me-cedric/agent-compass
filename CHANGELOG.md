@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.7.1 — 2026-12-30
 
+Asset changes since v1.7.0:
+
+- Added: skills/cgi-deck/SKILL.md, skills/cgi-deck/references/example-deck-fr.json, skills/cgi-deck/references/slide-types.md, skills/cgi-deck/references/template.html, skills/cgi-deck/scripts/build.mjs, skills/cgi-deck/scripts/check.mjs
+- Changed: skills/README.md
+
+- The user-started skill `cgi-deck` builds an animated slide deck in the CGI design as one self-contained HTML file from a JSON description. It carries the template, a slide-types reference, a French example deck and two Node scripts: `build.mjs` writes the deck, `check.mjs` checks the JSON and the built file. `slide-deck` stays the skill for any other style.
 - The Gemini extension `compass-user` loads the whole compass block (`AGENTS.md`) beside its `GEMINI.md`, as the Claude user setup imports it. Before, it had the answer shape only.
 - The agent-compass repository has a `GEMINI.md` that imports `AGENTS.md` and a `.gemini/settings.json` with the core hooks, so Gemini gets the contract in this repository too.
 
