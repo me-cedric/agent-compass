@@ -1,0 +1,559 @@
+{
+ "title": "Notre propre moteur IA - proposition",
+ "fontScale": 1.12,
+ "map": {
+  "steps": []
+ },
+ "slides": [
+  {
+   "type": "hero",
+   "eyebrow": "Proposition / Janvier 2027",
+   "title": "Notre propre moteur IA",
+   "highlight": "moteur IA",
+   "body": "Faire tourner nos tâches IA répétitives en interne, et arrêter de payer au mot",
+   "chips": [
+    "Le compteur",
+    "L'idée",
+    "Les chiffres",
+    "Le plan",
+    "La demande"
+   ],
+   "fine": "Les chiffres utilisent des volumes d'exemple et les prix de décembre 2026 (HT). Nos vrais journaux Claude les remplaceront pendant le pilote."
+  },
+  {
+   "type": "metrics",
+   "eyebrow": "Le compteur / Ce que nous payons aujourd'hui",
+   "title": "Nous louons l'IA au mot, et le compteur tourne",
+   "body": "Exemple : 3 000 revues de code, 300 propositions commerciales et 3 000 autres tâches d'agent par mois, tout sur Claude Opus.",
+   "metrics": [
+    {
+     "value": "5,3 k€",
+     "label": "par mois chez Claude à ce volume",
+     "sub": "Opus 5.6 ; environ moitié moins avec Sonnet 5.6"
+    },
+    {
+     "value": "0,77 €",
+     "label": "pour une revue de code",
+     "sub": "600 000 tokens lus, 15 000 écrits"
+    },
+    {
+     "value": "64 k€",
+     "label": "par an, chaque année",
+     "sub": "et la facture grandit à chaque nouvelle équipe qui utilise des agents"
+    }
+   ],
+   "callout": {
+    "kicker": "À confirmer",
+    "title": "Remplacer l'exemple par notre vraie facture",
+    "body": "[À compléter : notre facture Claude mensuelle pour les revues de PR et les propositions]",
+    "tone": "light"
+   },
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "flow",
+   "eyebrow": "Le compteur / Pourquoi c'est si cher",
+   "title": "Un agent IA relit tout, à chaque étape",
+   "body": "L'IA se facture en tokens : de petits morceaux de texte, environ trois quarts de mot. Une revue n'est pas une question. Ce sont environ 20 échanges.",
+   "steps": [
+    {
+     "icon": "file",
+     "title": "Lire la modification",
+     "body": "le code, les fichiers autour",
+     "value": "600k",
+     "valueLabel": "tokens lus au total"
+    },
+    {
+     "icon": "loop",
+     "title": "Réfléchir et vérifier",
+     "body": "20 échanges, chacun relit le contexte"
+    },
+    {
+     "icon": "brain",
+     "title": "Écrire la revue",
+     "body": "commentaires, risques, corrections",
+     "value": "15k",
+     "valueLabel": "tokens écrits"
+    },
+    {
+     "icon": "coin",
+     "title": "Payer",
+     "body": "au token, à chaque fois",
+     "value": "0,77 €",
+     "valueLabel": "par revue sur Opus",
+     "key": true
+    }
+   ],
+   "callout": {
+    "kicker": "En une ligne",
+    "body": "Plus nos équipes utilisent des agents, plus la facture grimpe vite. Le problème est le volume, pas le prix.",
+    "tone": "light"
+   },
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "hero",
+   "block": 1,
+   "eyebrow": "Chapitre / L'idée",
+   "title": "Posséder le routinier, louer le reste",
+   "highlight": "louer le reste",
+   "body": "Un petit serveur IA dans nos locaux prend le travail répétitif. Claude garde les tâches difficiles."
+  },
+  {
+   "type": "pairs",
+   "eyebrow": "L'idée / Louer ou posséder",
+   "title": "Le même travail, un autre modèle de coût",
+   "heads": {
+    "bad": "Aujourd'hui : louer au token",
+    "good": "Demain : posséder un petit moteur"
+   },
+   "rows": [
+    {
+     "bad": "Payer chaque mot, pour toujours",
+     "good": "Payer une fois, puis seulement l'électricité"
+    },
+    {
+     "bad": "Le coût grandit avec l'usage",
+     "good": "Le coût reste stable quand l'usage augmente"
+    },
+    {
+     "bad": "Notre code et nos propositions partent chez un fournisseur",
+     "good": "Tout reste dans nos murs"
+    },
+    {
+     "bad": "Prix et modèle décidés par un tiers",
+     "good": "Nous choisissons le modèle et les horaires"
+    },
+    {
+     "bad": "Meilleure qualité sur toutes les tâches",
+     "good": "Assez bon sur le routinier ; Claude pour le difficile"
+    }
+   ],
+   "callout": {
+    "kicker": "Pas l'un ou l'autre",
+    "title": "Un hybride : tâches simples en local, tâches difficiles sur Claude",
+    "body": "Nous gardons Claude là où il est clairement meilleur. Nous arrêtons de payer le prix Claude pour du travail routinier.",
+    "tone": "light"
+   },
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "cards",
+   "eyebrow": "L'idée / Plus que l'argent",
+   "title": "Trois raisons au-delà de la facture",
+   "columns": 3,
+   "cards": [
+    {
+     "icon": "shield",
+     "title": "Les données restent chez nous",
+     "body": "Code, appels d'offres et dossiers clients ne quittent jamais le bâtiment. Réponses plus simples pour la sécurité et le juridique."
+    },
+    {
+     "icon": "coin",
+     "title": "Un coût prévisible",
+     "body": "Un achat fixe et environ 250 € par mois d'exploitation. Pas de mauvaise surprise si l'usage double."
+    },
+    {
+     "icon": "law",
+     "title": "Des options européennes",
+     "body": "De bons modèles ouverts existent, dont des modèles français de Mistral (licence Apache 2.0), que nous pouvons exécuter nous-mêmes."
+    }
+   ],
+   "note": "Les licences varient selon le modèle : le juridique doit vérifier chacune avant usage."
+  },
+  {
+   "type": "hero",
+   "block": 2,
+   "eyebrow": "Chapitre / Les chiffres",
+   "title": "Ce que ça coûte, ce que ça rapporte",
+   "highlight": "ce que ça rapporte",
+   "body": "Une petite machine d'abord. Des plus grosses seulement si le pilote le prouve."
+  },
+  {
+   "type": "metrics",
+   "eyebrow": "Les chiffres / La machine",
+   "title": "NVIDIA DGX Spark : un serveur IA grand comme un livre",
+   "body": "Une machine de bureau conçue pour faire tourner de grands modèles d'IA en local, en silence, sur une prise normale.",
+   "metrics": [
+    {
+     "value": "3,5 k€",
+     "label": "HT pour la machine",
+     "sub": "4 180 € TTC chez NVIDIA France"
+    },
+    {
+     "value": "128",
+     "label": "Go de mémoire : fait tourner un modèle de 120 milliards de paramètres",
+     "sub": "gpt-oss-120b, licence ouverte"
+    },
+    {
+     "value": "240",
+     "label": "watts au maximum : un chargeur de portable",
+     "sub": "environ 20 € d'électricité par mois"
+    },
+    {
+     "value": "50",
+     "label": "tokens par seconde, plus vite qu'on ne lit",
+     "sub": "mesuré par des testeurs indépendants"
+    }
+   ],
+   "note": "Sources : boutique NVIDIA France ; benchmarks LMSYS et JetsonHacks (gpt-oss-120b, environ 52 tok/s pour un utilisateur, environ 175 tok/s avec 20 utilisateurs)."
+  },
+  {
+   "type": "table",
+   "eyebrow": "Les chiffres / Les options",
+   "title": "Cinq façons de démarrer, du petit au sérieux",
+   "body": "L'investissement inclut matériel, installation et deux semaines de test. Le retour suppose que la machine remplace Claude Opus au volume d'exemple.",
+   "columns": [
+    {
+     "label": "Option",
+     "width": "15em"
+    },
+    {
+     "label": "Investissement (HT)"
+    },
+    {
+     "label": "Fait tourner"
+    },
+    {
+     "label": "Rentable en"
+    },
+    {
+     "label": "Notre avis"
+    }
+   ],
+   "rows": [
+    {
+     "cells": [
+      {
+       "text": "NVIDIA DGX Spark",
+       "strong": true
+      },
+      "6,7 k€",
+      "Un modèle 120B, 1 équipe",
+      "2,8 mois",
+      {
+       "text": "Commencer ici",
+       "strong": true
+      }
+     ]
+    },
+    {
+     "cells": [
+      {
+       "text": "Mac mini M5 Pro",
+       "strong": true
+      },
+      "6,3 k€",
+      "Un petit modèle 35B",
+      "4,7 mois",
+      "Silencieux, simple, moins puissant"
+     ]
+    },
+    {
+     "cells": [
+      {
+       "text": "Mac Studio M5 Ultra",
+       "strong": true
+      },
+      "14,6 k€",
+      "Un modèle 235B",
+      "10,5 mois",
+      "Étape suivante si le Spark marche"
+     ]
+    },
+    {
+     "cells": [
+      {
+       "text": "Station 2 GPU",
+       "strong": true
+      },
+      "45,7 k€",
+      "Plusieurs équipes en même temps",
+      "21,5 mois",
+      "Seulement avec une plus grosse facture"
+     ]
+    },
+    {
+     "cells": [
+      {
+       "text": "Tour 4 GPU",
+       "strong": true
+      },
+      "81,2 k€",
+      "Un modèle 400B",
+      "31,6 mois",
+      "Pas maintenant"
+     ]
+    }
+   ],
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026. Prix relevés chez LDLC, Alternate, PCComponentes, NVIDIA FR ; certaines pièces sont estimées (voir Excel)."
+  },
+  {
+   "type": "compare",
+   "eyebrow": "Les chiffres / Vitesse de retour",
+   "title": "Plus la machine est petite, plus vite elle est rentable",
+   "body": "Mois avant que les économies remboursent l'achat, en remplaçant Opus au volume d'exemple. Plus c'est court, mieux c'est.",
+   "chartLabel": "Nombre de mois pour être rentable (vs Claude Opus)",
+   "unit": " mois",
+   "bars": [
+    {
+     "label": "DGX Spark",
+     "value": 2.8,
+     "display": "2,8"
+    },
+    {
+     "label": "Mac mini M5 Pro",
+     "value": 4.7,
+     "display": "4,7"
+    },
+    {
+     "label": "Mac Studio M5 Ultra",
+     "value": 10.5,
+     "display": "10,5"
+    },
+    {
+     "label": "Station 2 GPU",
+     "value": 21.5,
+     "display": "21,5"
+    },
+    {
+     "label": "Tour 4 GPU",
+     "value": 31.6,
+     "display": "31,6"
+    }
+   ],
+   "callout": {
+    "kicker": "Leçon",
+    "body": "Les gros serveurs GPU n'ont de sens que pour une facture bien plus grosse. Commencer petit garde le risque petit.",
+    "tone": "light"
+   },
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "metrics",
+   "eyebrow": "Les chiffres / Résultat du DGX Spark",
+   "title": "Ce qu'un seul Spark pourrait nous faire économiser",
+   "body": "Volume d'exemple, en remplaçant Claude Opus, la machine traitant bien environ la moitié de nos tâches routinières.",
+   "metrics": [
+    {
+     "value": "2,8",
+     "label": "mois pour être rentable",
+     "sub": "environ 6 mois en comparant avec Sonnet"
+    },
+    {
+     "value": "80 k€",
+     "label": "de gain net sur 3 ans",
+     "sub": "après électricité, support et valeur de revente"
+    },
+    {
+     "value": "55 %",
+     "label": "des tâches traitées en interne",
+     "percent": 55,
+     "sub": "une hypothèse : le pilote mesure la vraie valeur"
+    }
+   ],
+   "callout": {
+    "kicker": "Précision honnête",
+    "title": "Les 55 % sont notre plus grosse hypothèse",
+    "body": "Si la vraie part est moitié moindre, le retour est environ deux fois plus long. C'est exactement pourquoi nous testons d'abord.",
+    "tone": "light"
+   },
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "metrics",
+   "eyebrow": "Les chiffres / Notre facture est-elle assez grosse ?",
+   "title": "Au-dessus de cette facture Claude, c'est rentable en 2 ans",
+   "body": "Facture Claude mensuelle (base Opus) nécessaire pour rembourser chaque machine en 24 mois.",
+   "metrics": [
+    {
+     "value": "1 k€",
+     "label": "par mois : DGX Spark"
+    },
+    {
+     "value": "1,4 k€",
+     "label": "par mois : Mac mini"
+    },
+    {
+     "value": "4,9 k€",
+     "label": "par mois : station 2 GPU"
+    }
+   ],
+   "callout": {
+    "kicker": "À confirmer",
+    "body": "[À compléter : notre vraie dépense Claude mensuelle sur les tâches routinières]",
+    "tone": "light"
+   },
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "pairs",
+   "eyebrow": "Les chiffres / Ce qui pourrait mal tourner",
+   "title": "Les risques connus, et comment les limiter",
+   "heads": {
+    "bad": "Ce qui pourrait mal tourner",
+    "good": "Comment on le limite"
+   },
+   "rows": [
+    {
+     "bad": "Le modèle local est moins bon que Claude",
+     "good": "Claude reste pour le difficile ; on route selon la difficulté"
+    },
+    {
+     "bad": "Notre vrai volume est plus faible que l'exemple",
+     "good": "Le pilote utilise nos vrais journaux avant toute grosse dépense"
+    },
+    {
+     "bad": "C'est plus lent que l'API Claude",
+     "good": "Exécution la nuit et en file d'attente ; le routinier n'est pas urgent"
+    },
+    {
+     "bad": "Les prix mémoire et puces montent en 2026",
+     "good": "Commencer par une machine à 3,5 k€, pas un serveur à 100 k€"
+    },
+    {
+     "bad": "Ça ne marche pas",
+     "good": "Revente environ 25 % ; total à risque environ 6,7 k€"
+    }
+   ],
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "hero",
+   "block": 3,
+   "eyebrow": "Chapitre / Le plan",
+   "title": "Prouver en petit, puis décider",
+   "highlight": "puis décider",
+   "body": "Huit semaines, une machine, de vraies tâches, une décision claire à la fin."
+  },
+  {
+   "type": "chevrons",
+   "eyebrow": "Le plan / Pilote de huit semaines",
+   "title": "Trois étapes, une décision",
+   "steps": [
+    {
+     "title": "1  Installer",
+     "sub": "semaines 1 à 2",
+     "body": "Acheter un DGX Spark. L'installer avec un modèle ouvert. Le connecter à notre outil de revue."
+    },
+    {
+     "title": "2  Mesurer",
+     "sub": "semaines 3 à 7",
+     "body": "Lancer 30 vraies revues de code et 5 vraies propositions sur le Spark et sur Claude. Noter les résultats côte à côte."
+    },
+    {
+     "title": "3  Décider",
+     "sub": "semaine 8",
+     "body": "Comparer qualité, vitesse et coût. Choisir : étendre, rester petit, ou arrêter."
+    }
+   ],
+   "figures": [
+    {
+     "value": "6,7 k€",
+     "label": "HT au maximum à risque",
+     "sub": "machine, installation, test"
+    },
+    {
+     "value": "8",
+     "label": "semaines jusqu'à la décision"
+    },
+    {
+     "value": "35",
+     "label": "vraies tâches notées côte à côte"
+    }
+   ],
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "split",
+   "eyebrow": "Le plan / La règle de décision",
+   "title": "Nous fixons la règle de réussite avant de commencer",
+   "body": "Trois issues, décidées à l'avance, pour que personne ne discute après coup.",
+   "panelsLabel": "Part des tâches jugées aussi bonnes que Claude",
+   "three": true,
+   "panels": [
+    {
+     "tone": "go",
+     "kicker": "60 % ou plus",
+     "items": [
+      "Go : on étend",
+      "Commander une deuxième machine ou une station 2 GPU",
+      "Router le travail routinier en local"
+     ]
+    },
+    {
+     "tone": "review",
+     "kicker": "30 à 60 %",
+     "items": [
+      "On reste petit",
+      "L'utiliser seulement pour les tâches faciles",
+      "Rester hybride, revoir dans 6 mois"
+     ]
+    },
+    {
+     "tone": "stop",
+     "kicker": "Moins de 30 %",
+     "items": [
+      "On arrête",
+      "Revendre la machine (environ 25 % du prix)",
+      "Garder Claude tel quel"
+     ]
+    }
+   ],
+   "note": "Les seuils sont une proposition à discuter."
+  },
+  {
+   "type": "flow",
+   "eyebrow": "Le plan / Si ça marche",
+   "title": "Grandir seulement quand les chiffres le disent",
+   "steps": [
+    {
+     "icon": "server",
+     "title": "Pilote Spark",
+     "value": "6,7 k€",
+     "valueLabel": "HT, 8 semaines",
+     "key": true
+    },
+    {
+     "icon": "layers",
+     "title": "Deux Spark ou un Mac Studio",
+     "value": "~12 à 15 k€",
+     "valueLabel": "HT"
+    },
+    {
+     "icon": "network",
+     "title": "Station 2 GPU",
+     "value": "~46 k€",
+     "valueLabel": "HT"
+    },
+    {
+     "icon": "gauge",
+     "title": "Serveur plus gros",
+     "value": "80 k€+",
+     "valueLabel": "HT, seulement pour une facture bien plus grosse"
+    }
+   ],
+   "callout": {
+    "kicker": "Règle",
+    "body": "Chaque étape exige que la précédente soit rentabilisée, ou prouve qu'elle le sera.",
+    "tone": "light"
+   },
+   "note": "Sources : modèle de coûts interne v2 (Excel), tarifs API Claude de décembre 2026."
+  },
+  {
+   "type": "hero",
+   "closing": true,
+   "eyebrow": "La demande",
+   "title": "Approuver un pilote",
+   "highlight": "un pilote",
+   "body": "Un NVIDIA DGX Spark, environ 6,7 k€ HT, huit semaines, une décision claire à la fin.",
+   "chips": [
+    "Risque faible",
+    "Retour rapide",
+    "Données chez nous",
+    "Vrais chiffres en 8 semaines"
+   ],
+   "fine": "Chiffres détaillés, hypothèses et sources : modèle Excel « Devis IA locale vs API Claude v2 »."
+  }
+ ]
+}
